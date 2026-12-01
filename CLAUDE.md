@@ -20,7 +20,7 @@ A service worker needs `localhost` or HTTPS; `file://` won't register it.
 
 ## Editing the app code
 
-There is no unminified source in the repo. App logic is in the long `<script>` at `index.html:116-238`, written as minified JS:
+There is no unminified source in the repo. App logic is in the last, very long `<script>` in `index.html`, written as minified JS:
 
 - `E` = htm bound to Preact's `h`; `H` = `Component`; `Oe` = `render`.
 - `Be` = the single app component. `renderVals()` computes every value and handler the view needs. `render()` is one big `E\`...\`` htm template that only reads from those values (`e.*`). To add UI, add a value or handler in the object `renderVals()` returns, then reference it in the template.
@@ -44,6 +44,8 @@ Storage is `localStorage`:
 
 - `memory-building-v1`: `{ "<bd>-<lv>-<dm>-<rm>": { "<locusId>": "text" } }`. The constructor migrates older 2-part and 3-part keys to this 4-part form (building 0, room 0), so keep that migration if you change the key format.
 - `memory-building-muted`: `"1"` or `"0"`.
+
+The Backup button exports `{ app: "memory-building", version: 1, exported, data }` (Web Share sheet on phones, file download otherwise). Restore validates keys and locus ids, then merges into existing data; the backup wins when both have the same locus.
 
 Navigation state (`bd`, `ry` = level × 50, `rx` = domain × 50, `rm` = room) is not persisted. Level and domain are stored as scroll offsets (`n = 50` per step) so the gear-strip drag controls can move them smoothly.
 
