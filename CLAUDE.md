@@ -1,0 +1,54 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+"Memory Building": a static, offline-capable PWA for a memory palace (method of loci). No build step, no package.json, no tests, no git repo. Three source files plus icons:
+
+- `index.html`: everything: CSS, a viewport-fit script, and the whole app as one minified IIFE (a vendored Preact + htm runtime followed by the app component).
+- `sw.js`: service worker, cache name `memory-building-v1`.
+- `manifest.webmanifest`: fullscreen, landscape-only.
+
+## Run locally
+
+```sh
+python3 -m http.server 8000   # then open http://localhost:8000
+```
+
+A service worker needs `localhost` or HTTPS; `file://` won't register it.
+
+## Editing the app code
+
+There is no unminified source in the repo. App logic is in the long `<script>` at `index.html:116-238`, written as minified JS:
+
+- `E` = htm bound to Preact's `h`; `H` = `Component`; `Oe` = `render`.
+- `Be` = the single app component. `renderVals()` computes every value and handler the view needs. `render()` is one big `E\`...\`` htm template that only reads from those values (`e.*`). To add UI, add a value or handler in the object `renderVals()` returns, then reference it in the template.
+- Edit in place and keep the surrounding minified style; don't reformat the bundle.
+
+## Layout
+
+- The app renders into `#stage`, a fixed **3200×1440** canvas. The first script (`fit()`) scales it to the window with a CSS transform. All pixel sizes in the CSS and template are in stage pixels, which is why they look huge.
+- Portrait shows a "turn your phone sideways" overlay (`#rotate`).
+
+## Data model
+
+The palace hierarchy is **Building (6) → Level (10) → Domain (10) → Room (10) → Locus (54)**:
+
+- Buildings: Core, Strategic, Tactical, Reflective, Meta, Buffer (array `o` in `renderVals`).
+- Levels 0-9: "Heard Node" through "Universal Node" (array `s`).
+- Domains 0-9: life areas like Career, Wealth, Health (array `a`). Each domain's hue is `index * 36`.
+- Each room is a 3D cube: 6 faces (F, B, L, R, U, D) × 9 loci each. Locus ids look like `F1` to `D9`.
+
+Storage is `localStorage`:
+
+- `memory-building-v1`: `{ "<bd>-<lv>-<dm>-<rm>": { "<locusId>": "text" } }`. The constructor migrates older 2-part and 3-part keys to this 4-part form (building 0, room 0), so keep that migration if you change the key format.
+- `memory-building-muted`: `"1"` or `"0"`.
+
+Navigation state (`bd`, `ry` = level × 50, `rx` = domain × 50, `rm` = room) is not persisted. Level and domain are stored as scroll offsets (`n = 50` per step) so the gear-strip drag controls can move them smoothly.
+
+## Other behavior
+
+- Sound effects are synthesized with WebAudio in `sfx()` (`tick`, `room`, `whoosh`, `pop`, `chime`, `clear`). No audio files.
+- The service worker serves from cache first and refreshes the cache in the background. After a deploy, users see the change on their **second** load. Bump `CACHE` in `sw.js` when you add or rename shell files, and update its `SHELL` list.
+- Fonts (Inter, Space Grotesk) load from Google Fonts and are cached by the SW after the first online visit.
