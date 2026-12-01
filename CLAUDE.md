@@ -30,6 +30,7 @@ There is no unminified source in the repo. App logic is in the last, very long `
 
 - The app renders into `#stage`, a fixed **3200×1440** canvas. The first script (`fit()`) scales it to the window with a CSS transform. All pixel sizes in the CSS and template are in stage pixels, which is why they look huge.
 - Portrait shows a "turn your phone sideways" overlay (`#rotate`).
+- Phones have little GPU tile memory, and this page is close to the limit: the 3D cube alone is 7 large layers. When the limit is exceeded, parts of the screen stay blank or stale after an update. Never use `animation-fill-mode: forwards/both` on a large element: Chrome keeps the element (here the full-screen `.room-anim`) as a GPU layer forever, and that roughly doubled the memory the page needs. To reproduce, run headless Chromium with `--enable-gpu-rasterization --use-angle=swiftshader --enable-unsafe-swiftshader --force-gpu-mem-available-mb=64` using Playwright's `Pixel 7 landscape` device.
 
 ## Data model
 
