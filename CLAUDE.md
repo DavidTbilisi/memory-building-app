@@ -30,7 +30,7 @@ There is no unminified source in the repo. App logic is in the last, very long `
 
 - The app renders into `#stage`, a fixed **3200×1440** canvas. The first script (`fit()`) scales it to the window with a CSS transform. All pixel sizes in the CSS and template are in stage pixels, which is why they look huge.
 - Portrait shows a "turn your phone sideways" overlay (`#rotate`).
-- The Settings page (`state.settings`) replaces the whole main view: add buildings and domains, Backup, Restore.
+- `state.page` (`null`, `"settings"`, `"search"`) replaces the whole main view. Settings: add, rename and delete custom buildings and domains, Backup, Restore. Search: finds loci by text (first 100 shown) and opens the result with its wall facing the user.
 - The landscape keyboard leaves only about 70 CSS px visible on a real phone. `fit()` slides the stage up so the focused input or textarea stays in view.
 - The cube walls have no shared `preserve-3d` parent. Each wall carries the full `perspective() rotate…` transform (`cf` in `renderVals`), because a shared 3D scene cost about 6 GPU passes per frame and dropped frames on a real phone. Walls of a cube seen from inside never overlap, so no depth sorting is needed.
 - Walls and the map are laid out at `zoom: 0.25` and scaled back up with `scale(4)`. Without this, parts of the walls stayed blank on a real phone, most likely because Chrome rasterizes perspective layers at full device density and ignores the stage's downscale. Keep the zoom on anything with perspective, and don't add `will-change: transform`.
@@ -45,18 +45,22 @@ The palace hierarchy is **Building (6+) → Level (10) → Domain (10+) → Room
 - Buildings: Core, Strategic, Tactical, Reflective, Meta, Buffer (array `o` in `renderVals`).
 - Levels 0-9: "Heard Node" through "Universal Node" (array `s`).
 - Domains 0-9: life areas like Career, Wealth, Health (array `a`). Each domain's hue is `index * 36`, plus 13 per extra ten.
-- Users can add buildings and domains. They are appended to `o` and `a` in `renderVals`, and loci keys store the index, so never reorder or remove entries without rewriting the keys. Use `o.length` / `a.length`, not 6 / 10.
+- Users can add buildings and domains. They are appended to `o` and `a` in `renderVals`, and loci keys store the index, so never reorder or remove entries without rewriting the keys (`remove` in `addCols` does this, and refuses while loci exist). Use `o.length` / `a.length`, not 6 / 10.
 - Each room is a 3D cube: 6 faces (F, B, L, R, U, D) × 9 loci each. Locus ids look like `F1` to `D9`.
 
 Storage is `localStorage`:
 
 - `memory-building-v1`: `{ "<bd>-<lv>-<dm>-<rm>": { "<locusId>": "text" } }`. The constructor migrates older 2-part and 3-part keys to this 4-part form (building 0, room 0), so keep that migration if you change the key format.
 - `memory-building-custom`: `{ b: ["name"], d: ["name"] }`, the added buildings and domains. The first `b` is building 6, the first `d` is domain 10.
+- `memory-building-place`: `{ lv, dm, rm, bd }`, the last open room. Out-of-range values fall back to 0.
+- `memory-building-dirty`: time of the first change since the last backup, `0` after a backup. "Backup due" shows after 7 days, or at once if loci exist and the key is missing.
 - `memory-building-muted`: `"1"` or `"0"`.
 
 The Backup button exports `{ app: "memory-building", version: 1, exported, custom, data }` (Web Share sheet on phones, file download otherwise). Restore matches custom buildings and domains by name (adding missing ones and remapping their indexes), validates keys and locus ids, then merges into existing data; the backup wins when both have the same locus.
 
-Navigation state (`bd`, `ry` = level × 50, `rx` = domain × 50, `rm` = room) is not persisted. Level and domain are stored as scroll offsets (`n = 50` per step) so the gear-strip drag controls can move them smoothly.
+Write loci and custom names only through `save()`: it writes all keys or none, marks the data as changed, updates state, and returns `false` on failure so the caller can show an error and keep the user's text.
+
+Navigation state is `bd`, `ry` = level × 50, `rx` = domain × 50, `rm` = room. Level and domain are stored as scroll offsets (`n = 50` per step) so the gear-strip drag controls can move them smoothly.
 
 ## Other behavior
 
