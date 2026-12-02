@@ -30,7 +30,11 @@ There is no unminified source in the repo. App logic is in the last, very long `
 
 - The app renders into `#stage`, a fixed **3200×1440** canvas. The first script (`fit()`) scales it to the window with a CSS transform. All pixel sizes in the CSS and template are in stage pixels, which is why they look huge.
 - Portrait shows a "turn your phone sideways" overlay (`#rotate`).
-- Phones have little GPU tile memory, and this page is close to the limit: the 3D cube alone is 7 large layers. When the limit is exceeded, parts of the screen stay blank or stale after an update. Never use `animation-fill-mode: forwards/both` on a large element: Chrome keeps the element (here the full-screen `.room-anim`) as a GPU layer forever, and that roughly doubled the memory the page needs. To reproduce, run headless Chromium with `--enable-gpu-rasterization --use-angle=swiftshader --enable-unsafe-swiftshader --force-gpu-mem-available-mb=64` using Playwright's `Pixel 7 landscape` device.
+- The cube walls have no shared `preserve-3d` parent. Each wall carries the full `perspective() rotate…` transform (`cf` in `renderVals`), because a shared 3D scene cost about 6 GPU passes per frame and dropped frames on a real phone. Walls of a cube seen from inside never overlap, so no depth sorting is needed.
+- Walls and the map are laid out at `zoom: 0.25` and scaled back up with `scale(4)`. Without this, parts of the walls stayed blank on a real phone, most likely because Chrome rasterizes perspective layers at full device density and ignores the stage's downscale. Keep the zoom on anything with perspective, and don't add `will-change: transform`.
+- Dragging the cube writes the transforms straight to the DOM; `cubeUp` commits yaw/pitch with `setState`. Don't re-render on every move.
+- The look is deliberately flat wireframe: no gloss, glows, shadows or rounded corners.
+- Phones have little GPU tile memory. When the limit is exceeded, parts of the screen stay blank or stale after an update. Never use `animation-fill-mode: forwards/both` on a large element: Chrome keeps the element (here the full-screen `.room-anim`) as a GPU layer forever, and that roughly doubled the memory the page needs. To reproduce, run headless Chromium with `--enable-gpu-rasterization --use-angle=swiftshader --enable-unsafe-swiftshader --force-gpu-mem-available-mb=64` using Playwright's `Pixel 7 landscape` device.
 
 ## Data model
 
