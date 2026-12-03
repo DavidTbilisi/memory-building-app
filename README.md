@@ -24,8 +24,8 @@ A locus is named by its wall and number. The walls are **F**ront, **B**ack, **L*
 - **Change level and domain:** tap a window of the building, or slide your finger over it. Floors are levels, columns are domains. Slide along the numbers to change only one of them.
 - **Change room:** tap a number under the cube. Yellow numbers hold loci.
 - **Change building:** tap the building next door.
-- **See where your memories are:** a bright window has loci in the room number you are in. A dim one has them in another room.
-- **Remember something:** tap a locus, type, then tap **Save**.
+- **See where your memories are:** a bright window has loci in the room number you are in. A dim one has them in another room. Blue means something there is due for review.
+- **Remember something:** tap a locus, type, then tap **Save**. Start with an emoji to make it big, or add a **Photo**.
 
 | | |
 |---|---|
@@ -33,6 +33,17 @@ A locus is named by its wall and number. The walls are **F**ront, **B**ack, **L*
 | **Move:** send a locus to any spot in any room. A filled spot swaps places. | **Quick fill:** paste a list, and each line goes into the next empty locus. |
 | ![Search results](docs/search.png) | ![Settings page](docs/settings.png) |
 | **Search:** find a locus by its text and go straight to it. | **Settings:** add your own buildings and domains, back up and restore. |
+
+## Recalling it
+
+| | |
+|---|---|
+| ![A revealed locus with Missed and Got it buttons](docs/recall.png) | ![The Recall page with a route and its stops](docs/routes.png) |
+| **Recall:** the text is hidden. Say what each spot holds, tap to check, then tap **Got it** or **Missed**. | **Routes:** link loci from any rooms into one ordered walk, for a speech or a long list. |
+
+- **Review dates:** a locus you recall comes back after 1, 3, 7, then every 21 days. One you miss comes back the next day. A locus gets its first date when you first recall it. The app shows what is due when you open it; it sends no notifications.
+- **Moving up:** after every third successful review, the app offers to move the locus up one level, to the same domain and room.
+- Recalling a locus before it is due is fine as practice, but doesn't change its date unless you miss it.
 
 ## Install it on your phone
 
@@ -44,9 +55,9 @@ Updates download in the background and show up the second time you open the app.
 
 ## Your data
 
-Your loci are saved only in the browser on your device and are never uploaded. Clearing the browser's site data deletes them, so use **Settings → Backup** regularly. The app shows "Backup due" when changes have gone a week without one.
+Your loci and photos are saved only in the browser on your device and are never uploaded. Clearing the browser's site data deletes them, so use **Settings → Backup** regularly. The app shows "Backup due" when changes have gone a week without one.
 
-**Restore** merges a backup into what you already have. If both have text in the same locus, the backup wins.
+Backups include photos, review dates and routes. **Restore** merges a backup into what you already have. If both have text in the same locus, the backup wins.
 
 ## Run it locally
 
@@ -58,7 +69,7 @@ cd memory-building-app
 python3 -m http.server 8000
 ```
 
-Then open <http://localhost:8000>.
+Then open <http://localhost:8000>. To run the checks: `python3 tests/check.py` (needs Playwright).
 
 The whole app is in `index.html`, built on [Preact](https://preactjs.com) and [htm](https://github.com/developit/htm). `sw.js` makes it work offline. [CLAUDE.md](CLAUDE.md) covers the code structure, storage format and phone rendering rules.
 
