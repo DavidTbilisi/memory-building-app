@@ -61,4 +61,4 @@ The whole app is in `index.html`, built on [Preact](https://preactjs.com) and [h
 
 ## License
 
-[MIT](LICENSE). The bundled libraries keep their own licenses: Preact is MIT, htm is Apache 2.0.
+[MIT](LICENSE). The bundled libraries keep [their own licenses](THIRD_PARTY_LICENSES.txt): Preact is MIT, htm is Apache 2.0.
