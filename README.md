@@ -58,3 +58,7 @@ python3 -m http.server 8000
 Then open <http://localhost:8000>.
 
 The whole app is in `index.html`, built on [Preact](https://preactjs.com) and [htm](https://github.com/developit/htm). `sw.js` makes it work offline. [CLAUDE.md](CLAUDE.md) covers the code structure, storage format and phone rendering rules.
+
+## License
+
+[MIT](LICENSE). The bundled libraries keep their own licenses: Preact is MIT, htm is Apache 2.0.
