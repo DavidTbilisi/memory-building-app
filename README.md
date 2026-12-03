@@ -1,0 +1,60 @@
+# Memory Building
+
+A memory palace for your phone. Put what you want to remember on the walls of 3D rooms, then walk back through them to recall it. It works offline, with no account.
+
+**[Open the app](https://davidtbilisi.github.io/memory-building-app/)**
+
+![A cube room with loci on its walls, beside the building, level, domain and room wheels](docs/room.png)
+
+## How it is organised
+
+| Place | How many | What it is for |
+|---|---|---|
+| **Building** | 6, plus your own | The kind of knowledge: Core, Strategic, Tactical, Reflective, Meta, Buffer |
+| **Level** | 10 | How well you know it, from "Heard Node" to "Universal Node" |
+| **Domain** | 10, plus your own | The area of life: career, health, learning and so on |
+| **Room** | 10 | A cube you look at from the inside |
+| **Locus** | 54 per room | One spot on a wall, holding one thing to remember |
+
+A locus is named by its wall and number. The walls are **F**ront, **B**ack, **L**eft, **R**ight, **U**p and **D**own, so `F6` is the sixth spot on the front wall.
+
+## Using it
+
+- **Look around:** drag the cube. Double-tap it to face the front again.
+- **Change room:** spin the wheels at the top, drag the Level and Domain strips, or tap the map.
+- **Remember something:** tap a locus, type, then tap **Save**.
+
+| | |
+|---|---|
+| ![Moving a locus](docs/move.png) | ![Quick fill with a preview](docs/quick-fill.png) |
+| **Move:** send a locus to any spot in any room. A filled spot swaps places. | **Quick fill:** paste a list, and each line goes into the next empty locus. |
+| ![Search results](docs/search.png) | ![Settings page](docs/settings.png) |
+| **Search:** find a locus by its text and go straight to it. | **Settings:** add your own buildings and domains, back up and restore. |
+
+## Install it on your phone
+
+1. Open [the app](https://davidtbilisi.github.io/memory-building-app/) in Chrome on Android.
+2. In the Chrome menu, choose **Add to Home screen** or **Install app**.
+3. Turn the phone sideways. The app only works in landscape.
+
+Updates download in the background and show up the second time you open the app.
+
+## Your data
+
+Your loci are saved only in the browser on your device and are never uploaded. Clearing the browser's site data deletes them, so use **Settings → Backup** regularly. The app shows "Backup due" when changes have gone a week without one.
+
+**Restore** merges a backup into what you already have. If both have text in the same locus, the backup wins.
+
+## Run it locally
+
+There is nothing to build or install:
+
+```sh
+git clone https://github.com/DavidTbilisi/memory-building-app.git
+cd memory-building-app
+python3 -m http.server 8000
+```
+
+Then open <http://localhost:8000>.
+
+The whole app is in `index.html`, built on [Preact](https://preactjs.com) and [htm](https://github.com/developit/htm). `sw.js` makes it work offline. [CLAUDE.md](CLAUDE.md) covers the code structure, storage format and phone rendering rules.
