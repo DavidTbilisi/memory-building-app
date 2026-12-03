@@ -32,12 +32,16 @@ There is no unminified source in the repo. App logic is in the last, very long `
 - Portrait shows a "turn your phone sideways" overlay (`#rotate`).
 - `state.page` (`null`, `"settings"`, `"search"`, `"fill"`) replaces the whole main view. Settings: add, rename and delete custom buildings and domains, Backup, Restore. Search: finds loci by text (first 100 shown) and opens the result with its wall facing the user. Quick fill: puts each line of `state.list` into the next empty locus of the current room (F, B, L, R, U, D order); lines that don't fit stay in `state.list` for another room, in memory only.
 - `state.mv` (`{ key, id }`) means a locus is being moved: the next locus tapped, in any room, receives it, and a filled one swaps. Search, Settings and Quick fill are hidden meanwhile, because deleting a building or domain there would rewrite the keys `mv` points to.
-- The landscape keyboard leaves only about 70 CSS px visible on a real phone. `fit()` slides the stage up so the focused input or textarea stays in view.
-- The cube walls have no shared `preserve-3d` parent. Each wall carries the full `perspective() rotate…` transform (`cf` in `renderVals`), because a shared 3D scene cost about 6 GPU passes per frame and dropped frames on a real phone. Walls of a cube seen from inside never overlap, so no depth sorting is needed.
-- Walls and the map are laid out at `zoom: 0.25` and scaled back up with `scale(4)`. Without this, parts of the walls stayed blank on a real phone, most likely because Chrome rasterizes perspective layers at full device density and ignores the stage's downscale. Keep the zoom on anything with perspective, and don't add `will-change: transform`.
+- The landscape keyboard leaves only about 70 CSS px visible on a real phone. `fit()` slides the stage up so the focused input or textarea stays in view. `keepFocus` (mousedown on `.app`) stops buttons from taking the focus while typing. Without it the page slides back down under the finger and the first tap on Save, Fill or Add is lost.
+- The main view is a cube (left, 1260×1260), an info column, the building facade, and a bottom bar with rooms and tools. The facade is the only level and domain control: rows are levels, columns are domains. `mapDown` / `mapMove` turn the finger position into a cell; starting on the level numbers or the domain numbers (`e.drag` = `lv` / `dm`) changes only that one. The towers on each side (`nextDoor`) switch building.
+- Only the cube and the building change are animated (`.room-anim`). The facade must stay still while a finger slides over it.
+- The camera sits outside the cube (760px perspective, walls at 555px) so the facing wall is large enough to read. That needs `backface-visibility: hidden` on `.wall`, or the near wall covers the view.
+- The cube walls have no shared `preserve-3d` parent. Each wall carries the full `perspective() rotate…` transform (`cf` in `renderVals`), because a shared 3D scene cost about 6 GPU passes per frame and dropped frames on a real phone. The wall sides that face into the cube never overlap, so no depth sorting is needed.
+- Walls are laid out at `zoom: 0.25` and scaled back up with `scale(4.54)` (4 × 1260/1110). Without this, parts of the walls stayed blank on a real phone, most likely because Chrome rasterizes perspective layers at full device density and ignores the stage's downscale. Keep the zoom on anything with perspective, and don't add `will-change: transform`.
 - Dragging the cube writes the transforms straight to the DOM; `cubeUp` commits yaw/pitch with `setState`. Don't re-render on every move.
-- The look is deliberately flat wireframe: no gloss, glows, shadows or rounded corners.
-- Phones have little GPU tile memory. When the limit is exceeded, parts of the screen stay blank or stale after an update. Never use `animation-fill-mode: forwards/both` on a large element: Chrome keeps the element (here the full-screen `.room-anim`) as a GPU layer forever, and that roughly doubled the memory the page needs. To reproduce, run headless Chromium with `--enable-gpu-rasterization --use-angle=swiftshader --enable-unsafe-swiftshader --force-gpu-mem-available-mb=64` using Playwright's `Pixel 7 landscape` device.
+- The look is a painted building at dusk, deliberately flat: no gloss, glows, gradients, soft shadows or rounded corners. Colours: dusk `#232B55`, street `#171C3D`, moon `#EEF0FA` (text), haze `#AAB3DA` (secondary text), lamp `#FFE29A` (a place that holds loci, and the main action). Each wall and each building has its own paint; wall colours are the `Qe` table, building colours are in `o`.
+- `.display` (Big Shoulders) is for signs and numbers. Everything else is Atkinson Hyperlegible Next, chosen because it keeps `B8`, `D0` and `1` distinct at small sizes. `fs()` picks each locus's text size from its length. It counts non-Latin letters as 1.35 wide, because Georgian is wider and otherwise breaks mid-word. Georgian signs use condensed Noto Sans Georgian.
+- Phones have little GPU tile memory. When the limit is exceeded, parts of the screen stay blank or stale after an update. Never use `animation-fill-mode: forwards/both` on a large element: Chrome keeps the element (here `.room-anim`) as a GPU layer forever, and that roughly doubled the memory the page needs. To reproduce, run headless Chromium with `--enable-gpu-rasterization --use-angle=swiftshader --enable-unsafe-swiftshader --force-gpu-mem-available-mb=64` using Playwright's `Pixel 7 landscape` device.
 
 ## Data model
 
@@ -61,10 +65,10 @@ The Backup button exports `{ app: "memory-building", version: 1, exported, custo
 
 Write loci and custom names only through `save()`: it writes all keys or none, marks the data as changed, updates state, and returns `false` on failure so the caller can show an error and keep the user's text.
 
-Navigation state is `bd`, `ry` = level × 50, `rx` = domain × 50, `rm` = room. Level and domain are stored as scroll offsets (`n = 50` per step) so the gear-strip drag controls can move them smoothly.
+Navigation state is `bd`, `ry` = level × 50, `rx` = domain × 50, `rm` = room. Level and domain are stored as scroll offsets (`n = 50` per step) so the mouse wheel can move them smoothly.
 
 ## Other behavior
 
 - Sound effects are synthesized with WebAudio in `sfx()` (`tick`, `room`, `whoosh`, `pop`, `chime`, `clear`). No audio files.
 - The service worker serves from cache first and refreshes the cache in the background. After a deploy, users see the change on their **second** load. Bump `CACHE` in `sw.js` when you add or rename shell files, and update its `SHELL` list.
-- Fonts (Inter, Space Grotesk) load from Google Fonts and are cached by the SW after the first online visit.
+- Fonts (Atkinson Hyperlegible Next, Big Shoulders, Noto Sans Georgian) load from Google Fonts and are cached by the SW after the first online visit.

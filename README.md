@@ -4,7 +4,7 @@ A memory palace for your phone. Put what you want to remember on the walls of 3D
 
 **[Open the app](https://davidtbilisi.github.io/memory-building-app/)**
 
-![A cube room with loci on its walls, beside the building, level, domain and room wheels](docs/room.png)
+![A cube room with loci on its painted walls, beside the building it belongs to, with lit windows where rooms hold loci](docs/room.png)
 
 ## How it is organised
 
@@ -21,7 +21,10 @@ A locus is named by its wall and number. The walls are **F**ront, **B**ack, **L*
 ## Using it
 
 - **Look around:** drag the cube. Double-tap it to face the front again.
-- **Change room:** spin the wheels at the top, drag the Level and Domain strips, or tap the map.
+- **Change level and domain:** tap a window of the building, or slide your finger over it. Floors are levels, columns are domains. Slide along the numbers to change only one of them.
+- **Change room:** tap a number under the cube. Yellow numbers hold loci.
+- **Change building:** tap the building next door.
+- **See where your memories are:** a bright window has loci in the room number you are in. A dim one has them in another room.
 - **Remember something:** tap a locus, type, then tap **Save**.
 
 | | |
