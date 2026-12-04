@@ -140,7 +140,7 @@ kbd { flex-shrink: 0; width: 290px; font-family: inherit; font-weight: 600; colo
 /* Google Drive sync. One JSON file and one file per photo in Drive's hidden app folder.
    Each device keeps the last synced copy (base) and merges three ways, locus by locus. */
 var sync = (function () {
-  var CLIENT = ""; // OAuth "Web application" client ID. Not a secret. Empty hides sync.
+  var CLIENT = "43493472782-i2v822ch3gipa7s461k4aa63b0ao81kb.apps.googleusercontent.com"; // OAuth "Web application" client ID. Not a secret. Empty hides sync.
   var FILE = "memory-building.json", SCOPE = "https://www.googleapis.com/auth/drive.appdata";
   var KEYS = ["v1", "meta", "custom", "routes"], NB = 6, ND = 10;
   var ls = function (k, v) {
