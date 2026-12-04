@@ -34,7 +34,7 @@ There is no unminified source in the repo. App logic is in the last, very long `
 
 - The app renders into `#stage`, a fixed **3200×1440** canvas. The first script (`fit()`) scales it to the window with a CSS transform. All pixel sizes in the CSS and template are in stage pixels, which is why they look huge.
 - Portrait shows a "turn your phone sideways" overlay (`#rotate`).
-- `state.page` (`null`, `"settings"`, `"search"`, `"fill"`, `"recall"`) replaces the whole main view. Settings: add, rename and delete custom buildings and domains, Backup, Restore. Search: finds loci by text (first 100 shown) and opens the result with its wall facing the user. Quick fill: puts each line of `state.list` into the next empty locus of the current room (F, B, L, R, U, D order); lines that don't fit stay in `state.list` for another room, in memory only.
+- `state.page` (`null`, `"settings"`, `"search"`, `"fill"`, `"recall"`, `"keys"`, `"touch"`) replaces the whole main view. Settings: add, rename and delete custom buildings and domains, Backup, Restore. Search: finds loci by text (first 100 shown) and opens the result with its wall facing the user. Quick fill: puts each line of `state.list` into the next empty locus of the current room (F, B, L, R, U, D order); lines that don't fit stay in `state.list` for another room, in memory only.
 - `state.mv` (`{ key, id }`) means a locus is being moved: the next locus tapped, in any room, receives it, and a filled one swaps. Search, Settings and Quick fill are hidden meanwhile, because deleting a building or domain there would rewrite the keys `mv` points to.
 - `state.rc` is a running recall session: `{ title, list: [{ key, id }], i, shown, ok, miss, up }`. `i === list.length` is the score screen. The facade, rooms and tools are hidden meanwhile, because `list` holds keys. `grade()` sets the review date; `up` collects loci to offer a level up.
 - `state.rt` is the id of the route whose stops are being chosen: tapping a filled locus adds it or takes it off.
@@ -79,6 +79,9 @@ Navigation state is `bd`, `ry` = level × 50, `rx` = domain × 50, `rm` = room. 
 
 ## Other behavior
 
+- Touch gestures: `swipeDown` / `swipeMove` / `swipeUp` on `<main>` (building, Search, Recall, next locus, recall grading), `roomDown` / `roomMove` on the room numbers, and the `e.hold` timer in `cubeDown` (hold a locus to move it). `noFling` cancels `touchmove`, because a browser fling after a swipe swallows the next tap. New gestures also go in the `showTouch` page.
+- `back()` closes the topmost open thing. Esc, swipe down in a locus and Android's Back all use it. Back arrives through a `CloseWatcher` that `watch()` keeps alive while anything is open. It warns once before unsaved text is discarded.
+- Keyboard shortcuts are all in `key()`, a document listener that calls the handlers in `this.vals` (the last `renderVals()`). Non-Latin letters are read by key position, so Georgian layouts work. `this.chord` holds a first key waiting for a second (`gg`, `dd`, `F6`). A new shortcut also goes in the list in the `showKeys` page.
 - Sound effects are synthesized with WebAudio in `sfx()` (`tick`, `room`, `whoosh`, `pop`, `chime`, `clear`). No audio files.
 - The service worker serves from cache first and refreshes the cache in the background. After a deploy, users see the change on their **second** load. Bump `CACHE` in `sw.js` when you add or rename shell files, and update its `SHELL` list.
 - Fonts (Atkinson Hyperlegible Next, Big Shoulders, Noto Sans Georgian) load from Google Fonts and are cached by the SW after the first online visit.

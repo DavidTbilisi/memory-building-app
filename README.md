@@ -45,6 +45,27 @@ A locus is named by its wall and number. The walls are **F**ront, **B**ack, **L*
 - **Moving up:** after every third successful review, the app offers to move the locus up one level, to the same domain and room.
 - Recalling a locus before it is due is fine as practice, but doesn't change its date unless you miss it.
 
+## Gestures
+
+On a phone, **Settings → Gestures** shows this list.
+
+- **Swipe the middle of the screen:** left or right changes building, down opens Search, up opens Recall.
+- **Slide along the room numbers** to change room.
+- **Hold a locus** to pick it up, then tap its new spot.
+- **In a locus,** swipe left or right for the next or previous one, and down to close.
+- **In Recall,** swipe the answer right for "Got it" and left for "Missed".
+- **The phone's Back** closes what is open instead of leaving the app (Chrome and Brave).
+
+## Keyboard shortcuts
+
+With a keyboard, the app works like Vim. Press `?` for the full list.
+
+- `h` `j` `k` `l` walk through domains and levels, `b` `w` change building, `0` to `9` change room.
+- `F6` opens locus F6, `i` types, `Esc` stops typing, `Enter` saves. `o` writes in the next empty locus.
+- `/` searches and `r` opens Recall.
+
+They work on a Georgian keyboard layout too.
+
 ## Install it on your phone
 
 1. Open [the app](https://davidtbilisi.github.io/memory-building-app/) in Chrome on Android.

@@ -151,6 +151,68 @@ with sync_playwright() as p:
     tap("Settings"); tap("Edit One"); tap("Delete building")
     eq((data(), meta()), ({"6-0-0-0": {"F1": "x"}}, {"6-0-0-0": {"F1": {"s": 1, "d": 5}}}), "delete building")
 
+    # keyboard
+    load(v1={K: {"F1": "one", "R5": "five"}}, place=place)
+    P = lambda: (g.wait_for_timeout(60), list(get("place").values()))[1]  # lv, dm, rm, bd
+    press = lambda *ks: [(g.keyboard.press(k), g.wait_for_timeout(40)) for k in ks]
+    title = lambda: g.locator("label .display").inner_text() if g.locator("label .display").count() else None
+    press("k", "h", "4", "w"); eq(P(), [4, 8, 4, 1], "k h room w")
+    press("g", "g"); eq(P()[0], 9, "gg"); press("Shift+G", "b", "0"); eq(P(), [0, 8, 0, 0], "G b")
+    load(v1={K: {"F1": "one", "R5": "five"}}, place=place)
+    press("Shift+R", "5"); eq(title(), "R5", "wall and number open a locus")
+    press("h", "k"); eq(title(), "R1", "h k move on the wall"); press("k"); eq(title(), "R1", "stops at the edge")
+    press("i"); g.keyboard.type("jq/ new"); eq(g.locator("#locus-input").input_value(), "jq/ new", "letters are text while typing")
+    press("Escape", "l"); eq((title(), g.locator("#locus-input").input_value()), ("R1", "jq/ new"), "unsaved text is not lost by moving")
+    press("i", "Escape", "Escape"); eq(title(), "R1", "first Esc warns"); press("Enter"); eq((title(), data()[K]["R1"]), (None, "jq/ new"), "Enter saves")
+    press("o"); g.keyboard.type("two"); press("Control+Enter"); eq(data()[K]["F2"], "two", "o writes in the next empty locus")
+    press("Shift+F", "2", "m", "k", "Shift+D", "9"); eq((data()[UP], "F2" in data()[K]), ({"D9": "two"}, False), "m moves to another room")
+    press("d", "d"); eq("D9" in data()[UP], False, "dd clears"); press("Escape"); eq(title(), None, "Esc closes")
+    press("/"); g.keyboard.type("five"); press("Enter", "Escape"); eq(g.locator(".page").count(), 0, "Esc leaves search")
+    press("/", "Enter", "j", "Enter"); eq(title(), "R5", "j and Enter pick a result"); press("Escape")
+    press("r", "r", "Space", "n", "Space", "y"); eq([meta()[K][i]["s"] for i in ("F1", "R1")], [0, 1], "recall by keyboard"); press("Escape", "Escape")
+    eq(g.locator(".house").count(), 1, "Esc leaves recall")
+    press("?"); eq(g.locator("h1").inner_text(), "Keyboard shortcuts", "help"); press("q")
+    press("Control+f", "Meta+k"); eq(P()[0], 3, "browser shortcuts are left alone")
+    g.evaluate("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'კ',code:'KeyK',bubbles:true}))"); eq(P()[0], 4, "Georgian layout")
+
+    # gestures: real touch events, in CSS px
+    cdp = g.context.new_cdp_session(g)
+
+    def touch(x, y, dx=0, dy=0, hold=0):
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+        g.wait_for_timeout(hold)
+        for i in range(1, 6) if dx or dy else []:
+            cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x + dx * i / 5, "y": y + dy * i / 5}]})
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        g.wait_for_timeout(450)
+
+    # Android's Back reaches the app as a CloseWatcher request
+    g.add_init_script("window.CloseWatcher=class extends CloseWatcher{constructor(){super();window.cw=this}destroy(){super.destroy();window.cw=null}}")
+    phone_back = lambda: (g.evaluate("window.cw?(window.cw.requestClose(),1):0"), g.wait_for_timeout(80))[0]
+    load(v1={K: {"F1": "one", "F2": "two", "F9": "nine"}}, place=place)
+    g.wait_for_timeout(300)
+    eq(phone_back(), 0, "Back leaves the app when nothing is open")
+    touch(500, 200, dx=-120); tap("Search"); eq(g.locator(".page").count(), 1, "a tap right after a swipe counts"); phone_back(); eq(P()[3], 1, "swipe to the next building"); touch(450, 200, dx=120); eq(P()[3], 0, "and back")
+    touch(500, 100, dy=120); eq(g.locator('input[aria-label="Search loci"]').count(), 1, "swipe down searches"); phone_back()
+    touch(500, 250, dy=-120); eq(g.locator("h1").inner_text(), "Recall", "swipe up opens Recall"); phone_back(); eq(g.locator(".house").count(), 1, "Back closes a page")
+    box = g.locator('[aria-label^="Room 1"]').bounding_box(); touch(box["x"] + 5, box["y"] + 20, dx=box["width"] * 4); eq(P()[2], 5, "slide along the rooms")
+    g.locator('[aria-label^="Room 0"]').tap(); g.wait_for_timeout(500)
+    at = lambda i: (lambda b: (b["x"] + b["width"] / 2, b["y"] + b["height"] / 2))(g.locator(f'[data-id="{i}"]').bounding_box())
+    touch(*at("F1"), hold=600); assert "Moving: one" in g.locator("main").inner_text()
+    touch(*at("F5")); eq(data()[K], {"F5": "one", "F2": "two", "F9": "nine"}, "hold picks up, tap puts down"); eq(title(), "F5", "opens where it landed")
+    touch(700, 60, dx=-120); eq(title(), "F6", "swipe to the next locus"); touch(600, 60, dx=120); touch(600, 60, dx=120); eq(title(), "F4", "and back")
+    g.locator("#locus-input").fill("draft"); touch(600, 60, dx=120); eq((title(), g.locator("#locus-input").input_value()), ("F4", "draft"), "swiping never loses text")
+    touch(*at("F2"), hold=600); eq(title(), "F4", "nor does holding another locus")
+    g.locator("#locus-input").fill("draft 2"); phone_back(); eq(title(), "F4", "Back warns first"); phone_back(); eq((title(), "F4" in data()[K]), (None, False), "then discards")
+    locus("F2"); touch(600, 40, dy=120); eq(title(), None, "swipe down closes")
+    touch(*at("F2"), hold=600); phone_back(); eq((g.get_by_text("Moving").count(), data()[K]["F2"]), (0, "two"), "Back cancels a move")
+    tap("Recall"); tap("This room: 3")
+    card = lambda dx: touch(650, 270, dx=dx)
+    card(120); eq(meta().get(K, {}), {}, "no grading by swipe before checking")
+    touch(650, 270); touch(410, 270, dx=120); touch(650, 270); card(-120)  # the first swipe starts on the answer text
+    eq([meta()[K][i]["s"] for i in ("F2", "F5")], [1, 0], "swipe right got it, left missed"); phone_back(); phone_back(); eq(g.locator(".house").count(), 1, "Back stops, then leaves recall")
+    tap("Settings"); tap("Gestures"); eq(g.locator("h1").inner_text(), "Gestures", "gesture list"); phone_back()
+
     # full storage: nothing half-written
     load(v1={K: {"F1": "a"}}, place=place)
     g.evaluate("() => { Storage.prototype.setItem = () => { throw 1 } }")
