@@ -220,6 +220,183 @@ with sync_playwright() as p:
     assert "Not saved" in g.locator("main").inner_text()
     eq(meta(), {}, "full storage is reported")
 
+    # Google Drive sync: two devices and a fake Drive
+    import re, urllib.parse
+    HTML = open(os.path.join(ROOT, "index.html"), encoding="utf-8").read()
+    assert len(re.findall(r'var CLIENT = "[^"]*";', HTML)) == 1
+    drive, state = {}, {"n": 0, "deny": False, "fail": False, "race": None, "email": "me@example.com"}
+
+    def put(name, body):
+        state["n"] += 1
+        drive[f"id{state['n']}"] = {"name": name, "body": body, "version": "1", "createdTime": "2020-01-01T00:00:00.000Z"}
+
+    def google(r):
+        q = r.request
+        u = urllib.parse.urlparse(q.url)
+        args = dict(urllib.parse.parse_qsl(u.query))
+        cors = {"access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*"}
+        if q.method == "OPTIONS":
+            return r.fulfill(status=204, headers=cors)
+        if state["fail"]:
+            return r.fulfill(status=500, headers=cors)
+        assert q.headers["authorization"] == "Bearer tok"
+        send = lambda x: r.fulfill(status=200, headers=cors, content_type="application/json", body=x if isinstance(x, str) else json.dumps(x))
+        fid = u.path.rsplit("/", 1)[-1]
+        if u.path.endswith("/about"):
+            return send({"user": {"emailAddress": state["email"]}})
+        if q.method == "GET" and fid == "files":
+            return send({"files": [{"id": i, **{k: f[k] for k in ("name", "version", "createdTime")}} for i, f in drive.items()]})
+        if q.method == "GET" and args.get("alt") == "media":
+            return send(drive[fid]["body"])
+        if q.method == "GET":
+            if state["race"]:
+                hit, state["race"] = state["race"], None
+                hit()
+            return send({"version": drive[fid]["version"]})
+        if q.method == "DELETE":
+            del drive[fid]
+            return r.fulfill(status=204, headers=cors)
+        body = q.post_data_buffer.decode()
+        if q.method == "PATCH":
+            drive[fid].update(body=body, version=str(int(drive[fid]["version"]) + 1))
+        else:
+            parts = [x.split("\r\n\r\n", 1)[1].rsplit("\r\n", 1)[0] for x in body.split("--" + q.headers["content-type"].split("boundary=")[1])[1:-1]]
+            meta_part = json.loads(parts[0])
+            assert meta_part["parents"] == ["appDataFolder"]
+            put(meta_part["name"], parts[1])
+        send({})
+
+    def signin(r):
+        a = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(r.request.url).query))
+        assert (a["client_id"], a["response_type"], a["redirect_uri"]) == ("test-client", "token", URL), a
+        back = {"error": "access_denied", "state": a["state"]} if state["deny"] else {"access_token": "tok", "expires_in": "3599", "scope": a["scope"], "state": a["state"]}
+        # a script, not a 302: Playwright doesn't route the request after a redirect
+        r.fulfill(content_type="text/html", body="<script>location.replace(" + json.dumps(a["redirect_uri"] + "#" + urllib.parse.urlencode(back)) + ")</script>")
+
+    class Device:
+        def __init__(self, **store):
+            self.c = b.new_context(viewport={"width": 914, "height": 411}, has_touch=True, is_mobile=True, service_workers="block")
+            self.c.route(re.compile("^" + re.escape(URL) + "(#.*)?$"), lambda r: r.fulfill(content_type="text/html", body=re.sub(r'var CLIENT = "[^"]*";', 'var CLIENT = "test-client";', HTML)))
+            self.c.route("https://www.googleapis.com/**", google)
+            self.c.route("https://accounts.google.com/**", signin)
+            self.g = self.page()
+            self.put(**store)
+
+        def page(self):
+            x = self.c.new_page()
+            x.on("pageerror", lambda e: errors.append(str(e)))
+            x.goto(URL)
+            return x
+
+        def put(self, **store):
+            self.g.evaluate("s=>{for(const k in s)localStorage.setItem('memory-building-'+k,JSON.stringify(s[k]))}", store)
+            self.g.goto("about:blank")
+            self.g.goto(URL)
+            self.g.wait_for_timeout(500)
+
+        def get(self, k):
+            return json.loads(self.g.evaluate("k=>localStorage.getItem('memory-building-'+k)", k) or "null")
+
+        def tap(self, text):
+            self.g.get_by_role("button", name=re.compile(f"^{text}(:|$)")).first.tap()
+            self.g.wait_for_timeout(700)
+
+        def sync(self):
+            self.g.reload()
+            self.g.wait_for_timeout(700)
+
+        def connect(self):
+            self.tap("Settings")
+            self.tap("Sync with Google")
+            self.g.wait_for_timeout(500)
+
+    cloud = lambda: json.loads(next(f["body"] for f in drive.values() if f["name"] == "memory-building.json"))
+    both = lambda: (A.get("v1"), B.get("v1"))
+    R0, R1 = "0-0-0-0", "1-2-3-4"
+
+    A = Device(v1={R0: {"F1": "one", "F2": "two", "F3": "three"}}, meta={R0: {"F1": {"s": 1, "d": 10, "r": {"rt1": 0}}}}, routes={"rt1": "Speech"})
+    state["deny"] = True
+    A.connect(); eq((A.get("sync"), drive), (None, {}), "cancelled sign-in changes nothing")
+    state["deny"] = False
+    A.connect()
+    eq((len(cloud()["loci"]), A.get("dirty"), A.get("sync")["email"], "#" in A.g.url), (3, 0, "me@example.com", False), "first sync uploads, and the token leaves the address bar")
+
+    B = Device(v1={R0: {"F2": "\u2b50 two", "F4": "four"}}); B.connect()
+    eq(B.get("v1")[R0], {"F1": "one", "F2": "\u2b50 two", "F3": "three", "F4": "four"}, "a second device joins without losing anything")
+    eq((B.get("meta")[R0]["F1"], B.get("routes")), ({"s": 1, "d": 10, "r": {"rt1": 0}}, {"rt1": "Speech"}), "review dates and routes arrive")
+    A.sync(); eq(*both(), "both devices match")
+
+    A.put(v1={R0: {"F1": "one A", "F2": "\u2b50 two", "F4": "four"}, R1: {"U1": "new A"}}); B.put(v1={R0: {"F1": "one B", "F2": "two B", "F3": "three", "F4": "four"}})
+    A.sync(); B.sync(); A.sync()
+    eq(A.get("v1"), {R0: {"F1": "one A / one B", "F2": "two B", "F4": "four"}, R1: {"U1": "new A"}}, "edits merge, a delete travels, a clash keeps both texts")
+    eq(*both(), "both devices match again")
+
+    A.put(meta={R0: {"F1": {"s": 0, "d": 11}, "F4": {"s": 1, "d": 20}}}); B.put(meta={R0: {"F1": {"s": 2, "d": 17}}})
+    A.sync(); B.sync(); A.sync()
+    eq((A.get("meta"), B.get("meta")), ({R0: {"F1": {"s": 0, "d": 11}, "F4": {"s": 1, "d": 20}}},) * 2, "a miss on one device beats a success on the other")
+
+    # delete against edit, and against a mere review
+    A.put(v1={R1: {"U1": "new A"}}, meta={})
+    B.g.evaluate("localStorage.setItem('memory-building-v1', JSON.stringify({'0-0-0-0':{F1:'one A / one B',F2:'two edited',F4:'four'},'1-2-3-4':{U1:'new A'}})); localStorage.setItem('memory-building-meta', JSON.stringify({'0-0-0-0':{F1:{s:0,d:11},F4:{s:2,d:30}}}))")
+    B.sync(); A.sync()
+    eq(A.get("v1"), {R0: {"F2": "two edited"}, R1: {"U1": "new A"}}, "an edit survives a delete elsewhere, a review does not")
+    B.sync(); eq(*both(), "and both agree")
+
+    # added buildings and domains have different indexes on each device
+    A.put(custom={"b": ["Work", "Home"], "d": []}, v1={**A.get("v1"), "6-0-0-0": {"F1": "at work"}, "7-0-0-0": {"F1": "at home"}})
+    B.put(custom={"b": ["home"], "d": ["Garden"]}, v1={**B.get("v1"), "6-0-10-0": {"F2": "roses"}})
+    A.sync(); B.sync(); A.sync()
+    eq((A.get("custom"), B.get("custom")), ({"b": ["Work", "Home"], "d": ["Garden"]}, {"b": ["Home", "Work"], "d": ["Garden"]}), "added buildings match by name")
+    eq((A.get("v1")["7-0-10-0"], B.get("v1")["6-0-10-0"], B.get("v1")["7-0-0-0"]), ({"F2": "roses"}, {"F2": "roses"}, {"F1": "at work"}), "their loci follow")
+
+    # photos
+    A.g.evaluate("()=>new Promise(r=>{const q=indexedDB.open('memory-building',1);q.onsuccess=()=>{const t=q.result.transaction('photos','readwrite');t.objectStore('photos').put('data:image/jpeg;base64,AAAA','pic1');t.oncomplete=()=>{q.result.close();r()}}})")
+    A.put(meta={R1: {"U1": {"p": "pic1"}}}); A.sync(); B.sync()
+    eq(B.g.evaluate("()=>new Promise(r=>{const q=indexedDB.open('memory-building',1);q.onsuccess=()=>{const t=q.result.transaction('photos').objectStore('photos').get('pic1');t.onsuccess=()=>{q.result.close();r(t.result)}}})"), "data:image/jpeg;base64,AAAA", "photos travel")
+    B.put(meta={}); B.sync(); eq([f["name"] for f in drive.values()], ["memory-building.json"], "an unused photo leaves Drive"); A.sync()
+
+    # nothing is wiped by lost storage, another account, a broken file or a failed request
+    full = A.get("v1")
+    A.g.evaluate("localStorage.removeItem('memory-building-v1')"); A.sync(); A.sync()
+    eq(A.get("v1"), full, "lost loci come back instead of being deleted everywhere")
+    mine, drive_me = dict(drive), cloud()
+    drive.clear(); A.sync(); eq((A.get("v1"), len(drive)), (full, 1), "an empty Drive is filled, not obeyed")
+    drive.clear(); put("memory-building.json", json.dumps({**drive_me, "id": "other", "loci": {}})); A.sync()
+    eq((A.get("v1"), len(cloud()["loci"])), (full, len(drive_me["loci"])), "someone else's history deletes nothing")
+    drive[next(iter(drive))]["body"] = "{broken"; A.sync()
+    eq((A.get("v1"), next(iter(drive.values()))["body"]), (full, "{broken"), "a broken file is neither used nor overwritten")
+    eq(A.g.get_by_role("button", name="Sync", exact=True).count(), 1, "the trouble shows in the bar")
+    drive.clear(); drive.update(mine)
+    for f in drive.values(): f["body"] = json.dumps(drive_me)
+    state["fail"] = True; A.sync(); eq(A.get("v1"), full, "a failing Drive changes nothing"); state["fail"] = False
+    A.sync(); B.sync(); A.sync()
+
+    # another device writes while this one is syncing
+    def rival():
+        x = cloud(); x["loci"]["0\t0\t0\t0\tD9"] = {"t": "rival"}
+        f = next(iter(drive.values())); f.update(body=json.dumps(x), version=str(int(f["version"]) + 1))
+    state["race"] = rival
+    A.put(v1={**A.get("v1"), "0-0-0-1": {"F1": "mine"}}); A.sync()
+    eq((A.get("v1")[R0]["D9"], cloud()["loci"]["0\t0\t0\t1\tF1"]), ("rival", {"t": "mine"}), "a write in between is merged, not lost")
+
+    # typing in the app syncs by itself
+    A.g.locator('.locus[aria-label^="Locus F5"]').dispatch_event("click"); A.g.locator("#locus-input").fill("typed"); A.tap("Save")
+    if A.g.locator("#locus-input").count(): A.g.keyboard.press("Escape"); A.g.keyboard.press("Escape")
+    A.g.wait_for_timeout(11000)
+    eq([v["t"] for v in cloud()["loci"].values() if v["t"] == "typed"], ["typed"], "a saved locus uploads by itself")
+
+    # a second window that is out of date must not write over the first
+    w2 = A.page(); w2.wait_for_timeout(500)
+    w2.evaluate("localStorage.setItem('memory-building-v1', JSON.stringify({'0-0-0-0':{F1:'from window 2'}}))")
+    A.g.wait_for_timeout(900)
+    eq(A.get("v1"), {R0: {"F1": "from window 2"}}, "an out-of-date window reloads"); w2.close()
+
+    # the hour is over: one tap signs in again
+    A.g.evaluate("localStorage.setItem('memory-building-token', JSON.stringify({t:'tok',exp:1}))"); A.sync()
+    A.tap("Sync"); A.g.wait_for_timeout(600); eq((A.get("token")["exp"] > 1, A.g.get_by_role("button", name="Sync", exact=True).count()), (True, 0), "an expired sign-in takes one tap")
+    A.tap("Settings"); A.tap("Sign out"); eq((A.get("sync"), A.get("token"), len(drive)), (None, None, 1), "signing out keeps the loci and the copy in Drive")
+    A.g.goto("about:blank"); A.g.goto(URL + "#access_token=evil&state=x&scope=y&expires_in=9"); A.g.wait_for_timeout(300); eq(A.get("token"), None, "a sign-in this app didn't start is ignored")
+
     eq(errors, [], "no page errors")
     b.close()
 print("all good")

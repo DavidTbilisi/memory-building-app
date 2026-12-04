@@ -20,7 +20,7 @@ A service worker needs `localhost` or HTTPS; `file://` won't register it.
 
 ## Test
 
-`python3 tests/check.py` (Python Playwright) drives the app in headless Chromium and checks everything that writes data: recall, review dates, photos, routes, move, clear, backup, restore. Run it after any change to `index.html`.
+`python3 tests/check.py` (Python Playwright) drives the app in headless Chromium and checks everything that writes data: recall, review dates, photos, routes, move, clear, backup, restore, sync (two devices against a fake Drive). Run it after any change to `index.html`.
 
 ## Editing the app code
 
@@ -69,6 +69,9 @@ Storage is `localStorage`:
 - `memory-building-dirty`: time of the first change since the last backup, `0` after a backup. "Backup due" shows after 7 days, or at once if loci exist and the key is missing.
 - `memory-building-muted`: `"1"` or `"0"`.
 
+- `memory-building-sync`: `{ id, email, at, base }`, present while sync is connected. `base` is the last synced copy, `id` names the Drive file it came from.
+- `memory-building-token`: `{ t, exp }`, the one-hour Google token. `memory-building-oauth` holds the `state` value during a sign-in.
+
 Photos are JPEG data URLs (480px at most) in IndexedDB `memory-building`, store `photos`, keyed by `p`. They are never changed in place. At start, photos no locus points to are deleted.
 
 The Backup button exports `{ app: "memory-building", version: 1, exported, custom, data, meta, routes, photos }` (Web Share sheet on phones, file download otherwise). Restore matches custom buildings and domains by name (adding missing ones and remapping their indexes), validates keys and locus ids, then merges into existing data; the backup wins when both have the same locus. Extras are rebuilt field by field in `clean()`, so nothing unchecked from a file reaches storage or an `<img>`.
@@ -76,6 +79,18 @@ The Backup button exports `{ app: "memory-building", version: 1, exported, custo
 Write loci, extras, routes and custom names only through `save()`: it writes all keys or none, marks the data as changed, updates state, and returns `false` on failure so the caller can show an error and keep the user's text.
 
 Navigation state is `bd`, `ry` = level × 50, `rx` = domain × 50, `rm` = room. Level and domain are stored as scroll offsets (`n = 50` per step) so the mouse wheel can move them smoothly.
+
+## Google Drive sync
+
+The second `<script>` in `index.html` (`var sync`), written readably, not minified. `CLIENT` is the OAuth client ID; empty hides the feature.
+
+- Sign-in is a full-page redirect that returns the token in the URL fragment. Google calls this flow legacy, but a page without a server can't use the newer code flow, and Google's pop-up library is unreliable in an installed app and in Brave. Only `signIn` and the block at the end know about it.
+- Drive's `appDataFolder` holds `memory-building.json` and one `photo-<id>` file per photo.
+- `flat()` turns the state into loci keyed by building and domain **name**, since added ones can have different indexes on each device. `unflat()` turns it back. A new kind of stored data must go through `flat`, `unflat`, `merge` and `clean`, or it won't sync and may be lost.
+- `merge(base, local, remote)` is what can delete things. `base` is used only if its `id` matches the Drive file and the local loci are readable. Otherwise the merge is a union that deletes nothing.
+- It applies changes only when `idle` (no locus open, moving, recall or renaming), because those states hold room keys.
+- `sync.fresh()` reloads a window when another window has saved, so an old copy never overwrites newer loci. `save()` updates `sync.seen`.
+- `sw.js` must never cache `www.googleapis.com`: a stale copy would look like deletions.
 
 ## Other behavior
 

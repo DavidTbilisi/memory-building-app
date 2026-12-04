@@ -76,9 +76,19 @@ Updates download in the background and show up the second time you open the app.
 
 ## Your data
 
-Your loci and photos are saved only in the browser on your device and are never uploaded. Clearing the browser's site data deletes them, so use **Settings → Backup** regularly. The app shows "Backup due" when changes have gone a week without one.
+Your loci and photos are saved in the browser on your device. They are uploaded only if you turn on sync, and then only to your own Google Drive ([privacy](https://davidtbilisi.github.io/memory-building-app/privacy.html)). Clearing the browser's site data deletes them, so use **Settings → Backup** regularly. The app shows "Backup due" when changes have gone a week without one.
 
 Backups include photos, review dates and routes. **Restore** merges a backup into what you already have. If both have text in the same locus, the backup wins.
+
+## Sync between devices
+
+**Settings → Sync with Google** on each device, with the same Google account. Loci, photos, review dates, routes, and added buildings and domains all sync.
+
+- **When:** on opening the app and a few seconds after each change. Google's sign-in lasts an hour. After that a yellow **Sync** appears in the bottom bar, and one tap continues.
+- **Changes on both devices are merged.** If you rewrote the same locus on both, it keeps both texts, as `one / other`. An edit beats a delete. If you reviewed it on both, the earlier date stays.
+- **Where:** a hidden folder in your Drive that only this app can open. To delete it: drive.google.com → Settings → Manage apps → Memory Building → Delete hidden app data.
+
+Running your own copy? Sync stays hidden until you set `CLIENT` in `index.html` to your own client ID: in the [Google Cloud console](https://console.cloud.google.com/), enable the Google Drive API and create an OAuth client of type **Web application** whose redirect URI is the app's exact address, with the trailing slash.
 
 ## Run it locally
 
