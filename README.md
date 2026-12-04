@@ -25,14 +25,15 @@ A locus is named by its wall and number. The walls are **F**ront, **B**ack, **L*
 - **Change room:** tap a number under the cube. Yellow numbers hold loci.
 - **Change building:** tap the building next door.
 - **See where your memories are:** a bright window has loci in the room number you are in. A dim one has them in another room. Blue means something there is due for review.
-- **Remember something:** tap a locus, type, then tap **Save**. Start with an emoji to make it big, or add a **Photo**.
+- **Remember something:** tap a locus, type a title, then tap **Save**. Start with an emoji to make it big, or add a **Photo**.
+- **Write more:** under the title is a text of any length. The cube shows only titles; open the locus to read or change its text. What you typed is also saved when you leave the app, once the locus has a title.
 
 | | |
 |---|---|
 | ![Moving a locus](docs/move.png) | ![Quick fill with a preview](docs/quick-fill.png) |
 | **Move:** send a locus to any spot in any room. A filled spot swaps places. | **Quick fill:** paste a list, and each line goes into the next empty locus. |
 | ![Search results](docs/search.png) | ![Settings page](docs/settings.png) |
-| **Search:** find a locus by its text and go straight to it. | **Settings:** add your own buildings and domains, back up and restore. |
+| **Search:** find a locus by its title and go straight to it. | **Settings:** add your own buildings and domains, back up and restore. |
 
 ## Recalling it
 
@@ -52,7 +53,7 @@ On a phone, **Settings → Gestures** shows this list.
 - **Swipe the middle of the screen:** left or right changes building, down opens Search, up opens Recall.
 - **Slide along the room numbers** to change room.
 - **Hold a locus** to pick it up, then tap its new spot.
-- **In a locus,** swipe left or right for the next or previous one, and down to close.
+- **In a locus,** swipe left or right for the next or previous one, and down from the top to close. Sliding up or down on the text scrolls it.
 - **In Recall,** swipe the answer right for "Got it" and left for "Missed".
 - **The phone's Back** closes what is open instead of leaving the app (Chrome and Brave).
 
@@ -61,7 +62,7 @@ On a phone, **Settings → Gestures** shows this list.
 With a keyboard, the app works like Vim. Press `?` for the full list.
 
 - `h` `j` `k` `l` walk through domains and levels, `b` `w` change building, `0` to `9` change room.
-- `F6` opens locus F6, `i` types, `Esc` stops typing, `Enter` saves. `o` writes in the next empty locus.
+- `F6` opens locus F6, `i` writes the title, `t` the text, `Esc` stops typing, `Enter` saves. `o` writes in the next empty locus.
 - `/` searches and `r` opens Recall.
 
 They work on a Georgian keyboard layout too.
@@ -78,14 +79,16 @@ Updates download in the background and show up the second time you open the app.
 
 Your loci and photos are saved in the browser on your device. They are uploaded only if you turn on sync, and then only to your own Google Drive ([privacy](https://davidtbilisi.github.io/memory-building-app/privacy.html)). Clearing the browser's site data deletes them, so use **Settings → Backup** regularly. The app shows "Backup due" when changes have gone a week without one.
 
-Backups include photos, review dates and routes. **Restore** merges a backup into what you already have. If both have text in the same locus, the backup wins.
+Backups include texts, photos, review dates and routes. **Restore** merges a backup into what you already have. If both have something in the same locus, the backup wins, but a backup without a text never deletes one.
+
+All texts together can be about 2.5 million characters with sync on, twice that without. When storage is full the app says so and keeps what you typed on screen.
 
 ## Sync between devices
 
-**Settings → Sync with Google** on each device, with the same Google account. Loci, photos, review dates, routes, and added buildings and domains all sync.
+**Settings → Sync with Google** on each device, with the same Google account. Loci with their texts, photos, review dates, routes, and added buildings and domains all sync.
 
 - **When:** on opening the app and a few seconds after each change. Google's sign-in lasts an hour. After that a yellow **Sync** appears in the bottom bar, and one tap continues.
-- **Changes on both devices are merged.** If you rewrote the same locus on both, it keeps both texts, as `one / other`. An edit beats a delete. If you reviewed it on both, the earlier date stays.
+- **Changes on both devices are merged.** If you rewrote the same locus on both, it keeps both titles, as `one / other`, and both texts, one under the other. An edit beats a delete. If you reviewed it on both, the earlier date stays.
 - **Where:** a hidden folder in your Drive that only this app can open. To delete it: drive.google.com → Settings → Manage apps → Memory Building → Delete hidden app data.
 
 Running your own copy? Sync stays hidden until you set `CLIENT` in `index.html` to your own client ID: in the [Google Cloud console](https://console.cloud.google.com/), enable the Google Drive API and create an OAuth client of type **Web application** whose redirect URI is the app's exact address, with the trailing slash.

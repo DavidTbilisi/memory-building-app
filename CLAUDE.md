@@ -36,6 +36,8 @@ There is no unminified source in the repo. App logic is in the last, very long `
 - Portrait shows a "turn your phone sideways" overlay (`#rotate`).
 - `state.page` (`null`, `"settings"`, `"search"`, `"fill"`, `"recall"`, `"keys"`, `"touch"`) replaces the whole main view. Settings: add, rename and delete custom buildings and domains, Backup, Restore. Search: finds loci by text (first 100 shown) and opens the result with its wall facing the user. Quick fill: puts each line of `state.list` into the next empty locus of the current room (F, B, L, R, U, D order); lines that don't fit stay in `state.list` for another room, in memory only.
 - `state.mv` (`{ key, id }`) means a locus is being moved: the next locus tapped, in any room, receives it, and a filled one swaps. Search, Settings and Quick fill are hidden meanwhile, because deleting a building or domain there would rewrite the keys `mv` points to.
+- `state.doc` is the unsaved long text of the open locus, `null` when unchanged. Every `setState` that sets `sel` must also set `doc: null`, or the text leaks into another locus. Anything that leaves an open locus must ask `stay()` first. `keep()` saves when the app is hidden.
+- While the on-screen keyboard is up and `#locus-note` has the focus, `fit()` sets `.typing`: the text and a second Save button fill the visible strip (`--vis`). The text box keeps its width, so lines don't rewrap and the tapped line can be scrolled into view.
 - `state.rc` is a running recall session: `{ title, list: [{ key, id }], i, shown, ok, miss, up }`. `i === list.length` is the score screen. The facade, rooms and tools are hidden meanwhile, because `list` holds keys. `grade()` sets the review date; `up` collects loci to offer a level up.
 - `state.rt` is the id of the route whose stops are being chosen: tapping a filled locus adds it or takes it off.
 - The landscape keyboard leaves only about 70 CSS px visible on a real phone. `fit()` slides the stage up so the focused input or textarea stays in view. `keepFocus` (mousedown on `.app`) stops buttons from taking the focus while typing. Without it the page slides back down under the finger and the first tap on Save, Fill or Add is lost.
@@ -61,9 +63,9 @@ The palace hierarchy is **Building (6+) → Level (10) → Domain (10+) → Room
 
 Storage is `localStorage`:
 
-- `memory-building-v1`: `{ "<bd>-<lv>-<dm>-<rm>": { "<locusId>": "text" } }`. The constructor migrates older 2-part and 3-part keys to this 4-part form (building 0, room 0), so keep that migration if you change the key format.
+- `memory-building-v1`: `{ "<bd>-<lv>-<dm>-<rm>": { "<locusId>": "title" } }`. The constructor migrates older 2-part and 3-part keys to this 4-part form (building 0, room 0), so keep that migration if you change the key format.
 - `memory-building-custom`: `{ b: ["name"], d: ["name"] }`, the added buildings and domains. The first `b` is building 6, the first `d` is domain 10.
-- `memory-building-meta`: `{ "<bd>-<lv>-<dm>-<rm>": { "<locusId>": { s, d, p, r } } }`, the extras of a locus, all optional. `s` = successful reviews in a row, `d` = local day number it is due, `p` = photo id, `r` = `{ routeId: position }`. Anything that moves, clears or re-keys loci must do the same to `meta` (use `swap` and `edit`).
+- `memory-building-meta`: `{ "<bd>-<lv>-<dm>-<rm>": { "<locusId>": { n, s, d, p, r } } }`, the extras of a locus, all optional. `n` = its long text (the title is in `v1`), `s` = successful reviews in a row, `d` = local day number it is due, `p` = photo id, `r` = `{ routeId: position }`. Anything that moves, clears or re-keys loci must do the same to `meta` (use `swap` and `edit`).
 - `memory-building-routes`: `{ routeId: "name" }`. The stops live in `meta`, so they follow a locus when it moves.
 - `memory-building-place`: `{ lv, dm, rm, bd }`, the last open room. Out-of-range values fall back to 0.
 - `memory-building-dirty`: time of the first change since the last backup, `0` after a backup. "Backup due" shows after 7 days, or at once if loci exist and the key is missing.
@@ -88,6 +90,7 @@ The second `<script>` in `index.html` (`var sync`), written readably, not minifi
 - Drive's `appDataFolder` holds `memory-building.json` and one `photo-<id>` file per photo.
 - `flat()` turns the state into loci keyed by building and domain **name**, since added ones can have different indexes on each device. `unflat()` turns it back. A new kind of stored data must go through `flat`, `unflat`, `merge` and `clean`, or it won't sync and may be lost.
 - `merge(base, local, remote)` is what can delete things. `base` is used only if its `id` matches the Drive file and the local loci are readable. Otherwise the merge is a union that deletes nothing.
+- The file's `sync` number is the format version. Raise it when adding a field, because an older app would drop what it doesn't know and then upload the loss. `clean()` refuses higher numbers.
 - It applies changes only when `idle` (no locus open, moving, recall or renaming), because those states hold room keys.
 - `sync.fresh()` reloads a window when another window has saved, so an old copy never overwrites newer loci. `save()` updates `sync.seen`.
 - `sw.js` must never cache `www.googleapis.com`: a stale copy would look like deletions.

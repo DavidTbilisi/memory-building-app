@@ -213,6 +213,51 @@ with sync_playwright() as p:
     eq([meta()[K][i]["s"] for i in ("F2", "F5")], [1, 0], "swipe right got it, left missed"); phone_back(); phone_back(); eq(g.locator(".house").count(), 1, "Back stops, then leaves recall")
     tap("Settings"); tap("Gestures"); eq(g.locator("h1").inner_text(), "Gestures", "gesture list"); phone_back()
 
+    # the text of a locus
+    LONG = "\n".join(f"line {i} of a long text" for i in range(80)) + "\n"
+    note = g.locator("#locus-note")
+    hide = lambda: g.evaluate("()=>{Object.defineProperty(document,'hidden',{value:true,configurable:true});document.dispatchEvent(new Event('visibilitychange'));delete document.hidden}")
+    load(v1={K: {"F1": "one", "F2": "two"}}, place=place, meta={K: {"F1": {"s": 1, "d": today + 3}}})
+    locus("F1"); note.fill(LONG); tap("Save")
+    eq((data()[K]["F1"], meta()[K]["F1"]), ("one", {"s": 1, "d": today + 3, "n": LONG}), "text is saved beside the title")
+    eq((label("F1"), "long text" in g.locator(".cube").inner_text()), ("Locus F1: one", False), "the cube shows only the title")
+    g.reload(); g.wait_for_timeout(300); locus("F1"); eq(note.input_value(), LONG, "text survives a reload")
+    nb = note.bounding_box(); mid = (nb["x"] + nb["width"] / 2, nb["y"] + nb["height"] / 2)
+    touch(*mid, dy=-80); eq((note.evaluate("e=>e.scrollTop>50"), title()), (True, "F1"), "a finger scrolls the text")
+    touch(*mid, dx=-150); eq((title(), note.input_value(), note.evaluate("e=>e.scrollTop")), ("F2", "", 0), "swiping the text opens the next locus, at its top")
+    note.fill("draft"); locus("F1"); eq((title(), note.input_value()), ("F2", "draft"), "tapping another locus keeps unsaved text")
+    g.locator('[aria-label^="Room 1"]').tap(); eq((title(), P()[2]), ("F2", 0), "so does tapping another room")
+    g.locator("#locus-input").fill(""); tap("Save"); eq((g.get_by_role("alert").inner_text(), data()[K]["F2"]), ("Write a title first", "two"), "a text needs a title")
+    g.locator("#locus-input").fill("two"); hide(); eq((meta()[K]["F2"], title()), ({"n": "draft"}, "F2"), "hiding the app saves the text")
+    note.fill("draft 2"); tap("Move"); locus("F1")
+    eq((data()[K], meta()[K]["F1"], meta()[K]["F2"]["n"] == LONG), ({"F1": "two", "F2": "one"}, {"n": "draft 2"}, True), "a swap carries both texts")
+    tap("Clear"); assert "deletes the text too" in g.get_by_role("alert").inner_text(); eq("F1" in data()[K], True, "clear asks first")
+    tap("Clear"); eq(("F1" in data()[K], "F1" in meta()[K], note.input_value()), (False, False, ""), "then clears"); tap("Close")
+    locus("F2"); note.fill("  "); tap("Save"); eq(meta()[K]["F2"], {"s": 1, "d": today + 3}, "an emptied text is gone, the date stays")
+    press("Shift+F", "2", "t"); g.keyboard.type("by keyboard hjkl"); press("Control+Enter"); eq(meta()[K]["F2"]["n"], "by keyboard hjkl", "t writes the text")
+
+    # with the phone's keyboard up, the text and Save fill what is left of the screen
+    locus("F2"); note.fill(LONG); note.evaluate("e=>{e.blur();e.scrollTop=2000}")
+    g.evaluate("()=>{window.kb=70;Object.defineProperty(visualViewport,'height',{get:()=>window.kb,configurable:true})}")
+    touch(*mid); g.wait_for_timeout(100)
+    nb, sb = note.bounding_box(), g.locator(".save-note").bounding_box()
+    eq([x["y"] >= -1 and x["y"] + x["height"] <= 71 for x in (nb, sb)], [True, True], "text and Save stay above the keyboard")
+    eq(note.evaluate("e=>e.scrollTop>1900&&e.scrollTop<3000"), True, "at the line that was tapped")
+    g.locator(".save-note").tap(); g.wait_for_timeout(100); eq((title(), meta()[K]["F2"]["n"] == LONG), (None, True), "Save works there")
+    g.evaluate("()=>{delete visualViewport.height;window.dispatchEvent(new Event('resize'))}"); eq(g.locator(".typing").count(), 0, "and the layout goes back")
+
+    # backup and restore
+    tap("Settings"); g.evaluate("navigator.canShare=undefined")
+    with g.expect_download() as d:
+        tap("Backup")
+    d.value.save_as(path)
+    load(v1={K: {"F2": "one"}}, place=place, meta={K: {"F2": {"n": "other"}}})
+    tap("Settings"); g.locator("input[type=file]").set_input_files(path); g.get_by_text("Restored 1 loci").wait_for()
+    eq(meta()[K]["F2"], {"s": 1, "d": today + 3, "n": LONG}, "restore brings back the text")
+    old = {"app": "memory-building", "version": 1, "data": {K: {"F2": "renamed"}}, "meta": {K: {"F2": {"s": 4, "d": 9, "n": 5}}}}
+    g.locator("input[type=file]").set_input_files({"name": "o.json", "mimeType": "application/json", "buffer": json.dumps(old).encode()}); g.wait_for_timeout(300)
+    eq((data()[K]["F2"], meta()[K]["F2"]), ("renamed", {"s": 4, "d": 9, "n": LONG}), "a backup without texts deletes none")
+
     # full storage: nothing half-written
     load(v1={K: {"F1": "a"}}, place=place)
     g.evaluate("() => { Storage.prototype.setItem = () => { throw 1 } }")
@@ -354,6 +399,17 @@ with sync_playwright() as p:
     A.put(meta={R1: {"U1": {"p": "pic1"}}}); A.sync(); B.sync()
     eq(B.g.evaluate("()=>new Promise(r=>{const q=indexedDB.open('memory-building',1);q.onsuccess=()=>{const t=q.result.transaction('photos').objectStore('photos').get('pic1');t.onsuccess=()=>{q.result.close();r(t.result)}}})"), "data:image/jpeg;base64,AAAA", "photos travel")
     B.put(meta={}); B.sync(); eq([f["name"] for f in drive.values()], ["memory-building.json"], "an unused photo leaves Drive"); A.sync()
+
+    # texts
+    U1 = lambda n, **x: {R1: {"U1": {"n": n, **x}}}
+    A.put(meta=U1("a long\ntext")); A.sync(); B.sync(); eq((B.get("meta"), cloud()["sync"]), (U1("a long\ntext"), 2), "texts travel, and older apps are kept out")
+    A.put(meta=U1("a long\ntext, A")); B.put(meta=U1("B, a long\ntext", d=40)); A.sync(); B.sync(); A.sync()
+    eq((A.get("meta"), B.get("meta")), (U1("a long\ntext, A\n\n---\n\nB, a long\ntext", d=40),) * 2, "a clash keeps both texts")
+    A.put(meta=U1("short")); A.sync(); B.sync(); eq(B.get("meta"), U1("short"), "a rewrite on one device replaces the text")
+    keep = A.get("v1"); gone = {k: v for k, v in keep.items() if k != R1}
+    A.put(v1=gone, meta={}); B.put(meta=U1("written meanwhile")); A.sync(); B.sync(); A.sync()
+    eq((A.get("v1"), A.get("meta")), (keep, U1("written meanwhile")), "a text written elsewhere survives a delete")
+    A.put(meta={}); A.sync(); B.sync(); eq(B.get("meta"), {}, "deleting a text travels"); A.sync(); B.sync()  # no sync left waiting
 
     # nothing is wiped by lost storage, another account, a broken file or a failed request
     full = A.get("v1")
