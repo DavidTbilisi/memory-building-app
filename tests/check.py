@@ -158,6 +158,8 @@ with sync_playwright() as p:
     title = lambda: g.locator("label .display").inner_text() if g.locator("label .display").count() else None
     press("k", "h", "4", "w"); eq(P(), [4, 8, 4, 1], "k h room w")
     press("g", "g"); eq(P()[0], 9, "gg"); press("Shift+G", "b", "0"); eq(P(), [0, 8, 0, 0], "G b")
+    press("4", "g", "7", "2"); eq(P(), [7, 2, 4, 0], "g72 goes to level 7, domain 2, same room"); press("5"); eq(P(), [7, 2, 5, 0], "then a digit is a room")
+    press("g", "3", "l", "6"); eq(P(), [7, 3, 6, 0], "another key drops a half-typed jump")
     load(v1={K: {"F1": "one", "R5": "five"}}, place=place)
     press("Shift+R", "5"); eq(title(), "R5", "wall and number open a locus")
     press("h", "k"); eq(title(), "R1", "h k move on the wall"); press("k"); eq(title(), "R1", "stops at the edge")

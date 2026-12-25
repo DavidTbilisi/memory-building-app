@@ -103,6 +103,7 @@ Typing needs the keyboard, and Photo and Restore need a real tap. On a page such
 With a keyboard, the app works like Vim. Press `?` for the full list.
 
 - `h` `j` `k` `l` walk through domains and levels, `b` `w` change building, `0` to `9` change room.
+- `g72` goes straight to level 7, domain 2.
 - `F6` opens locus F6, `i` writes the title, `t` the text, `Esc` stops typing, `Enter` saves. `o` writes in the next empty locus.
 - `/` searches and `r` opens Recall.
 
