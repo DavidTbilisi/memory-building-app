@@ -20,7 +20,7 @@ A service worker needs `localhost` or HTTPS; `file://` won't register it.
 
 ## Test
 
-`python3 tests/check.py` (Python Playwright) drives the app in headless Chromium and checks everything that writes data: recall, review dates, photos, routes, move, clear, backup, restore, sync (two devices against a fake Drive). Run it after any change to `index.html`.
+`python3 tests/check.py` (Python Playwright) drives the app in headless Chromium and checks everything that writes data: recall, review dates, photos, routes, move, clear, backup, restore, sync (two devices against a fake Drive). `python3 tests/hands.py` checks the hand signs, with a fake camera, fake hands and a fake voice. Run both after any change to `index.html`; they can run at the same time.
 
 ## Editing the app code
 
@@ -94,6 +94,23 @@ The second `<script>` in `index.html` (`var sync`), written readably, not minifi
 - It applies changes only when `idle` (no locus open, moving, recall or renaming), because those states hold room keys.
 - `sync.fresh()` reloads a window when another window has saved, so an old copy never overwrites newer loci. `save()` updates `sync.seen`.
 - `sw.js` must never cache `www.googleapis.com`: a stale copy would look like deletions.
+
+## Hand signs
+
+The third `<script>` in `index.html` (`var hands`), written readably. The hand button on the cube starts it. The goal is to use the palace without looking at the screen, so a sign never depends on where something is drawn, and every sign gets a spoken answer.
+
+- MediaPipe Hand Landmarker (pinned version, about 12 MB) is fetched on first use, checked against the SHA-384 hashes in `FILES`, and cached by `sw.js`. To upgrade it, change the version and the hashes together. It runs in a worker on the CPU, because a detection takes about 50 ms and the GPU memory is needed for the walls.
+- `bones()` draws all 21 points of each hand over the camera picture, coloured by `fingers()`, the same test `shape()` uses, so the picture shows why a sign was misread.
+- The path of a sign: `shape()` names each hand, `read()` turns hands over time into a key (`two-left`, `pinch`, `two+seven`), `act()` does it. The left hand in the mirrored picture comes first in a two-hand key. A new sign goes in `MOVES`, `act()` and the README; practice, the Gestures page and the names follow from `MOVES`.
+- `read()` measures from where the hand took its shape, in palm lengths. For one finger (outside practice) the start is the current spot in a grid of nine that stays put, so the place of the fingertip is the spot; `nine()` draws that grid over the camera picture. After a two-hand sign the last hand to leave is ignored (`wait`).
+- `act()` uses the same handlers as the buttons, and answers with `talk()` after the change is rendered. It must never discard unsaved text without a warning first.
+- `me.walk` is set while outside the room: `{ at: 1 }` windows, `{ at: 2 }` doors, `x` and `y` what the finger is on. `choose()` moves it, `act()` goes in and out, `sheet()` draws it. A pinch takes what the voice last named, because closing the fingers moves the fingertip.
+- `JUTSU` are chains of signs. `act()` counts how far Travel has come in `trip`; every sign of it still acts on its own. In practice a chain is one lesson: `drill.key` is the sign due now, `drill.todo` the rest.
+- `talk()` uses only voices with `localService`; others would send the text to a server.
+- `hands.spot` is the current spot, ringed on the wall. `state.at` is `[x, y, z, boom]`: the point looked from, and how far the eye has come forward from its usual place 760px behind it. `step()` glides there by writing the transforms with `vals.look()`, and `setState` commits at the end.
+- `hands.view`: 0 room, 1 map, 2 dark. `sheet()` returns what covers the stage for those and for practice.
+- Practice (`practise`, `next`, `answer`) follows concrete, pictorial, abstract. Scores are in `memory-building-hands`: `{ "<lesson>": 0 to 9 }`, three points a stage. `memory-building-lessons` is the list of lessons chosen on the Practise page (`state.page` `"signs"`, `choice()`); empty means all, in the order of `LESSONS`. Neither is synced or backed up. Signs change nothing in the palace meanwhile.
+- On a page, one finger is a pointer that clicks what it rests on, through `elementFromPoint`. A button that opens a file picker needs `data-finger`, because browsers refuse that without a real tap.
 
 ## Other behavior
 

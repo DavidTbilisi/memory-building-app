@@ -60,6 +60,45 @@ kbd { flex-shrink: 0; width: 290px; font-family: inherit; font-weight: 600; colo
 .hit:focus-visible { outline-offset: -6px; }
 
 .cube { position: absolute; left: 0; top: 0; width: 1260px; height: 1260px; overflow: hidden; background-color: #171C3D; }
+.hand-btn { position: absolute; right: 0; top: 0; width: 160px; height: 160px; background-color: #232B55; }
+.hand-btn[aria-pressed="true"] { background-color: #FFE29A; color: #171C3D; }
+.hand-btn:focus-visible { outline-offset: -10px; }
+.hand-view { position: absolute; left: 0; top: 0; display: flex; align-items: flex-start; pointer-events: none; }
+.hand-pic { position: relative; flex: none; width: 420px; height: 315px; overflow: hidden; background-color: #232B55; }
+.hand-pic video { width: 100%; height: 100%; object-fit: fill; transform: scaleX(-1); }
+/* the still zone of hands.step(): 0.12 of the picture each way from the middle */
+.hand-still { position: absolute; left: 38%; top: 38%; width: 24%; height: 24%; box-sizing: border-box; border: 5px solid #EEF0FA; }
+.hand-pic canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+/* the nine spots in the air around one finger */
+.hand-nine { position: absolute; box-sizing: border-box; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); opacity: 0.65; }
+.hand-nine span { display: grid; place-items: center; margin: .12em; line-height: 1; }
+/* on a page only the words show: the square on the screen says enough */
+.paged { top: auto; bottom: 0; z-index: 1; }
+.paged .hand-pic { position: absolute; opacity: 0; }
+.hand-cur { position: absolute; z-index: 2; left: 0; top: 0; width: 60px; height: 60px; margin: -30px 0 0 -30px; background-color: #171C3D; box-shadow: 0 0 0 6px #EEF0FA, 0 0 0 12px #171C3D; pointer-events: none; }
+.hand-cur i { display: block; width: 100%; height: 100%; background-color: #FFE29A; transform-origin: 0 100%; }
+.unseen { opacity: 0; }
+/* learning a sign: your own hand, large, beside the drawn one */
+.beside { left: 2060px; top: 300px; z-index: 4; display: block; }
+.beside .hand-pic { width: 1080px; height: 810px; }
+.beside .hand-say { max-width: 1080px; }
+.beside .hand-still, .paged .hand-still { display: none; }
+.hand-learn { position: absolute; right: 0; top: 160px; min-height: 120px; padding: 0 32px; font-size: 46px; }
+.hand-sheet { position: absolute; z-index: 3; left: 0; top: 0; box-sizing: border-box; width: 3200px; height: 1440px; padding: 56px 80px; display: flex; flex-direction: column; align-items: flex-start; gap: 28px; background-color: #232B55; box-shadow: 0 0 0 1600px #232B55; text-align: left; }
+.hand-sheet[style*="000000"] { box-shadow: 0 0 0 1600px #000000; }
+.hand-title { font-size: 170px; }
+.hand-pics { flex: 1; min-height: 0; display: flex; align-items: center; gap: 60px; }
+.hand-how { font-size: 72px; font-weight: 600; }
+.hand-foot { font-size: 50px; }
+.hand-walk { flex: 1; min-height: 0; box-sizing: border-box; width: 1880px; display: grid; gap: 22px; padding: 36px; }
+.hand-walk span { display: grid; place-items: center; font-size: 110px; }
+.hand-map { flex: 1; display: flex; align-items: center; gap: 160px; }
+.hand-grid { display: grid; grid-template-columns: repeat(3, 360px); grid-auto-rows: 360px; gap: 48px; }
+.hand-grid span { display: grid; place-items: center; font-size: 180px; }
+.hand-lines { display: flex; flex-direction: column; gap: 20px; width: 1500px; font-size: 84px; font-weight: 600; }
+.hand-lines b { font-size: 300px; }
+.hand-lines .said { color: #FFE29A; }
+.hand-say { box-sizing: border-box; width: max-content; min-width: 280px; max-width: 600px; padding: 12px 20px; background-color: #232B55; font-size: 42px; font-weight: 600; line-height: 1.2; }
 .wall { position: absolute; left: 1965px; top: 1965px; width: 1110px; height: 1110px; zoom: 0.25; box-sizing: border-box; padding: 30px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 30px; backface-visibility: hidden; pointer-events: none; }
 .locus { position: relative; box-sizing: border-box; min-width: 0; padding: 18px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; overflow: hidden; text-align: left; pointer-events: auto; }
 .locus:focus-visible { outline-offset: 0; }
@@ -443,12 +482,732 @@ var sync = (function () {
 })();
 </script>
 <script>
+/* The whole palace by hand signs in front of the camera, made to be used without looking at the screen. MediaPipe finds the hands in the browser:
+   no picture leaves the device or is stored. It is downloaded on first use only, then sw.js caches it. */
+var hands = (function () {
+  var LIB = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/";
+  // This code can read everything the app stores, so a file that isn't exactly the known one is refused.
+  var FILES = [
+    [LIB + "vision_bundle.mjs", "dJBGhpC3UO52ZM5cjrvcEmAQNY3y30Ay1ZytbLAGtocGNxM8sBujvxpTxAG8iTTK"],
+    [LIB + "wasm/vision_wasm_module_internal.js", "rO4BZcH9I25oMyP0wMUUG12M/G50gYJ4AVkxL7oJ0P5AxTiQODHJd1HZZ/tyJL6J"],
+    [LIB + "wasm/vision_wasm_module_internal.wasm", "G7AdEvEXupROqNCJljXOrkVpIoUi4WzwUYXr+MCSFGvCkCXv4DZZjCDUv7BYPyUF"],
+    ["https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task", "uWvruVKd887ov8k43S+DBHCsi7UXXS+CKvvdM1PX00rjPzx/B0QrAPfJ1U9yKcze"]
+  ];
+  var STILL = 0.12, BOOM = 760, NEAR = 250; // still zone for scrolling (part of the picture), px, px
+  var DWELL = 0.9; // seconds: on a page, pointing at a thing presses it
+  var me = { on: false, msg: "", pose: "", say: "", said: "", view: 0, spot: "F5", drill: null, walk: null, can: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) };
+  var run = 0, detector = null, stream = null, video = null, dot = null, cur = null, lock = null;
+  var clamp = function (x, m) { return Math.max(-m, Math.min(m, x)); };
+  var push = function (v) { return Math.sign(v) * Math.max(0, Math.abs(v) - STILL) / (0.5 - STILL); };
+
+  // Runs in a worker: finding a hand takes about 50 ms, which would stutter the walls.
+  // CPU, because the walls already need most of a phone's GPU memory.
+  var worker = async function (u) {
+    var m = await import(u[0]);
+    var d = await m.HandLandmarker.createFromOptions({ wasmLoaderPath: u[1], wasmBinaryPath: u[2] },
+      { baseOptions: { modelAssetPath: u[3], delegate: "CPU" }, runningMode: "VIDEO", numHands: 2 });
+    self.onmessage = function (e) {
+      var r = d.detectForVideo(e.data.pic, e.data.now);
+      e.data.pic.close();
+      self.postMessage({ landmarks: r.landmarks, worldLandmarks: r.worldLandmarks });
+    };
+    self.postMessage("ready");
+  };
+
+  // -> { detect(video, now) -> Promise of the hands found }. One detect at a time.
+  me.load = function () {
+    return Promise.all(FILES.map(function (f) {
+      return fetch(f[0], { integrity: "sha384-" + f[1] }).then(function (r) {
+        if (!r.ok) throw new Error(f[0] + ": " + r.status);
+        return r.blob();
+      }).then(function (b) { return URL.createObjectURL(b); });
+    })).then(function (u) {
+      var code = "(" + worker + ")(" + JSON.stringify(u) + ").catch(function (e) { setTimeout(function () { throw e; }); })";
+      var src = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+      var w = new Worker(src, { type: "module" });
+      var answer = function (send) {
+        return new Promise(function (ok, no) {
+          w.onmessage = function (e) { ok(e.data); };
+          w.onerror = function (e) { w.terminate(); detector = null; no(e); };
+          send();
+        });
+      };
+      return answer(function () {}).then(function () {
+        return { detect: function (v, now) {
+          return createImageBitmap(v).then(function (pic) {
+            return answer(function () { w.postMessage({ pic: pic, now: now }, [pic]); });
+          });
+        } };
+      }).finally(function () { u.concat(src).forEach(function (x) { URL.revokeObjectURL(x); }); });
+    });
+  };
+
+  // ---- The language. One hand: the shape says what, the way it moves says which.
+  // Two hands: the left says what, the right shows a number, 0 to 9: the thumb is 5, each finger 1.
+  // [words, what it is about]
+  var SHAPES = {
+    open: ["Open hand", "look and step"], index: ["One finger", "spot"], two: ["Two fingers", "room"],
+    three: ["Three fingers", "domain"], four: ["Four fingers", "level, building"],
+    pinch: ["Thumb and finger pinched", "see"], fist: ["Fist", "close"], up: ["Thumb up", "yes"], down: ["Thumb down", "no"],
+    L: ["Thumb and first finger", "where"], side: ["Thumb", ""], seven: ["Thumb and two fingers", ""], eight: ["Thumb and three fingers", ""]
+  };
+  var DIGITS = ["fist", "index", "two", "three", "four", "side", "L", "seven", "eight", "open"];
+  var DIRS = { left: "move left", right: "move right", up: "move up", down: "move down", in: "push forward", out: "pull back" };
+  var JUMPS = { index: "Spot", two: "Room", three: "Domain", four: "Level", open: "Building" }; // left hand + number
+  var MOVES = { // shape-direction, shape held still, or left+right
+    "open-left": "Turn left", "open-right": "Turn right", "open-up": "Look up", "open-down": "Look down", "open-in": "Step closer", "open-out": "Step back",
+    "index-left": "Spot to the left", "index-right": "Spot to the right", "index-up": "Spot above", "index-down": "Spot below",
+    "pinch": "See this spot", "fist": "Close", "up": "Yes: got it, or save", "down": "No: missed", "L": "Where am I",
+    "two-left": "Previous room", "two-right": "Next room", "three-left": "Previous domain", "three-right": "Next domain",
+    "four-up": "Level up", "four-down": "Level down", "four-left": "Previous building", "four-right": "Next building",
+    "fist+index": "Recall", "pinch+pinch": "Pick up this spot", "fist+fist": "Clear this spot",
+    "L+L": "Change the view", "up+up": "Sound on", "down+down": "Sound off",
+    "fist+two": "Search", "fist+three": "Quick fill", "fist+four": "Settings", "fist+open": "Practise"
+  };
+  // several signs made as one, "#" is a number
+  var JUTSU = { travel: ["Travel", "four+#", "three+#", "two+#"] };
+  // learned in this order, a few at a time
+  var LESSONS = Object.keys(MOVES).slice(0, 15).concat("two+#", "index+#", Object.keys(MOVES).slice(15, 24), "three+#", "four+#", "open+#", Object.keys(MOVES).slice(24), "travel");
+  me.lessons = LESSONS;
+  var LEARNED = 9; // right answers: 0-2 concrete, 3-5 pictorial, 6-8 abstract
+
+  me.name = function (key) {
+    var k = key.split("+");
+    return MOVES[key] || (JUMPS[k[0]] && k[1] ? JUMPS[k[0]] + " " + digit(k[1]) : "");
+  };
+  me.how = function (key) {
+    var k = key.split("+"), m = key.split("-"), w = function (s) { return SHAPES[s][0]; };
+    if (!k[1]) return w(m[0]) + ", " + (DIRS[m[1]] || "hold still");
+    return k[0] === k[1] ? "Both hands: " + w(k[0]).toLowerCase() : "Left hand: " + w(k[0]).toLowerCase() + ". Right hand: " + w(k[1]).toLowerCase();
+  };
+  function digit(pose) { return pose === "up" || pose === "down" ? 5 : DIGITS.indexOf(pose); }
+
+  // 21 points -> which fingers are out, the thumb first
+  var fingers = function (w) {
+    var d = function (a, b) { return Math.hypot(w[a].x - w[b].x, w[a].y - w[b].y, w[a].z - w[b].z); };
+    // the thumb, on photos: folded 0.65 at most, held out 0.92 at least
+    return [d(4, 17) >= d(0, 9) * 0.8].concat([8, 12, 16, 20].map(function (t) { return d(0, t) > d(0, t - 2); }));
+  };
+
+  // 21 points -> the name of a shape, "" when it is none of ours. w: metres, p: picture.
+  me.shape = function (w, p, was) {
+    var d = function (a, b) { return Math.hypot(w[a].x - w[b].x, w[a].y - w[b].y, w[a].z - w[b].z); }, palm = d(0, 9);
+    var out = fingers(w), bits = out.slice(1).map(Number).join("");
+    if (bits[0] === "1" && d(4, 8) < palm * (was ? 0.5 : 0.35)) return "pinch";
+    if (!out[0]) return { "0000": "fist", "1000": "index", "1100": "two", "1110": "three", "1111": "four" }[bits] || "";
+    if (bits === "0000") {
+      var rise = (p[2].y - p[4].y) / Math.hypot(p[0].x - p[9].x, p[0].y - p[9].y);
+      return rise > 0.3 ? "up" : rise < -0.3 ? "down" : "side";
+    }
+    return { "1000": "L", "1100": "seven", "1110": "eight", "1111": "open" }[bits] || "";
+  };
+
+  // Hands over time -> one key of the language, or "". Everything is measured from where the hand
+  // took its shape and in palm lengths, so neither the place in the picture nor the distance matters.
+  var SETTLE = 0.25, STAY = 0.7, AGAIN = 0.9, WAY = 0.9, DEEP = 0.28; // s, s, s, palms, log of growth
+  var rd = null, wait = "";
+  me.reset = function () { rd = null; wait = ""; };
+  me.read = function (list, pose, now, once) {
+    if (!list.length || !pose) { rd = null; if (!list.length) wait = ""; return ""; }
+    // two hands never leave together: the last one says nothing
+    if (wait) { if (list.length === 1 && wait.split("+").indexOf(pose) >= 0) return ""; if (pose !== wait) wait = ""; }
+    if (list.length === 1) pose = { seven: "two", eight: "three" }[pose] || pose; // a loose thumb
+    var h = list[0];
+    if (!rd || rd.pose !== pose) rd = { pose: pose, t: now, dir: "", at: 0, moved: false, done: false };
+    if (now - rd.t < SETTLE) { rd.x = h.x; rd.y = h.y; rd.size = h.size; rd.from = me.spot[1] - 1; return ""; }
+    if (list.length === 2) {
+      if (rd.done || now - rd.t < STAY) return "";
+      rd.done = true;
+      wait = pose;
+      return me.name(pose) ? pose : "";
+    }
+    if (MOVES[pose]) {
+      if (rd.done || now - rd.t < STAY) return "";
+      rd.done = true;
+      return pose;
+    }
+    var x = (h.x - rd.x) / rd.size / WAY, y = (h.y - rd.y) / rd.size / WAY, z = pose === "open" ? Math.log(h.size / rd.size) / DEEP : 0;
+    // One finger is in a grid of nine that stays in the air: its place there is the spot, so what was already walked is taken off.
+    var grid = pose === "index" && !once, c = me.spot[1] - 1;
+    if (grid) { x -= c % 3 - rd.from % 3; y -= Math.floor(c / 3) - Math.floor(rd.from / 3); }
+    var best = [["right", x], ["left", -x], ["down", y], ["up", -y], ["in", z], ["out", -z]].sort(function (a, b) { return b[1] - a[1]; })[0];
+    if (best[1] < 0.5) rd.dir = ""; // back in the middle: ready for the next one
+    if (best[1] < (grid ? 0.75 : 1) || rd.dir && (once || best[0] !== rd.dir && !grid || now - rd.at < (grid && rd.spot !== me.spot ? 0.3 : AGAIN))) return "";
+    rd.dir = best[0];
+    rd.spot = me.spot;
+    rd.at = now;
+    return MOVES[pose + "-" + best[0]] ? pose + "-" + best[0] : "";
+  };
+
+  // ---- The voice. Only voices on the device: others would send the text to a server.
+  var synth = window.speechSynthesis;
+  var voice = function (lang) {
+    var v = synth ? synth.getVoices().filter(function (v) { return v.localService; }) : [];
+    return v.find(function (v) { return v.lang.toLowerCase().indexOf(lang) === 0; });
+  };
+  if (synth) synth.getVoices(); // the first call only starts loading them
+  me.talk = function (app, text) {
+    var ka = /[\u10a0-\u10ff]/.test(text), v = voice(ka ? "ka" : (navigator.language || "en").slice(0, 2).toLowerCase()) || voice("en");
+    me.said = text;
+    app.setState({});
+    if (!synth) return;
+    synth.cancel();
+    if (app.state.muted || !v) return;
+    var u = new SpeechSynthesisUtterance(ka && v.lang.toLowerCase().indexOf("ka") !== 0 ? text.replace(/[\u10a0-\u10ff]+(\s+[\u10a0-\u10ff]+)*/g, "Georgian text") : text);
+    u.voice = v;
+    u.lang = v.lang;
+    synth.speak(u);
+  };
+
+  // ---- Where the eye is: a spot, and 0 to 3 steps towards it.
+  var depth = 0, goal = null, back = "F", sure = "", quit = false, trip = 0; // trip: signs of Travel made so far
+  var eye = function () {
+    var yaw = { B: 180, L: -90, R: 90 }[me.spot[0]] || 0, pitch = { U: 85, D: -85 }[me.spot[0]] || 0, at = [0, 0, 0, Math.min(2, depth) * BOOM / 2];
+    if (depth === 3) { // right in front of the spot
+      var a = yaw * Math.PI / 180, b = pitch * Math.PI / 180, n = me.spot[1] - 1, x = (n % 3 - 1) * 360, y = (Math.floor(n / 3) - 1) * 360;
+      var sa = Math.sin(a), ca = Math.cos(a), sb = Math.sin(b), cb = Math.cos(b);
+      at[0] = cb * sa * NEAR + ca * x + sb * sa * y;
+      at[1] = -sb * NEAR + cb * y;
+      at[2] = -cb * ca * NEAR + sa * x - sb * ca * y;
+    }
+    return { yaw: yaw, pitch: pitch, at: at };
+  };
+  var glide = function (app) {
+    goal = eye();
+    goal.yaw += 360 * Math.round((app.state.yaw - goal.yaw) / 360); // the short way round
+  };
+  var step = function (app, dt) {
+    var s = app.state, k = 1 - Math.exp(-dt * 9), far = 0;
+    var to = function (a, b) { far = Math.max(far, Math.abs(b - a)); return a + (b - a) * k; };
+    s.yaw = to(s.yaw, goal.yaw);
+    s.pitch = to(s.pitch, goal.pitch);
+    s.at = s.at.map(function (v, i) { return to(v, goal.at[i]); });
+    if (far < 0.5) { Object.assign(s, goal); goal = null; }
+    app.vals.look();
+    if (!goal) app.setState({});
+  };
+  // Recall, Search and a tap choose a spot themselves
+  me.sync = function (app) {
+    var id = app.vals.recall ? app.vals.recall.id : app.state.sel && app.vals.editing && app.state.sel.id;
+    if (app.state.sel || app.state.rc || app.state.rt) me.walk = null;
+    if (id && id !== me.spot) { me.spot = id; depth = 0; goal = null; }
+    if (!goal && !app.state.at[3]) depth = 0;
+  };
+
+  // Outside: at 1 in front of the windows, at 2 in front of the ten doors. [x, y] is what the finger is on.
+  var facing = function (app, w) {
+    return w.at === 1 ? "Level " + (9 - w.y) + ", " + app.vals.domainNames[w.x] : "Room " + w.x;
+  };
+
+  // ---- What each key does. Every branch answers aloud, so nobody has to look.
+  var act = function (app, key) {
+    var s = app.state, r = app.vals, k = key.split("+"), m = key.split("-"), n = k[1] ? digit(k[1]) : -1;
+    var plus = m[1] === "right" || m[1] === "up" ? 1 : -1;
+    var no = function (t) { app.sfx("clear"); me.talk(app, t); };
+    var item = function () { var it; app.vals.cubeFaces.forEach(function (f) { f.items.forEach(function (i) { if (i.id === me.spot) it = i; }); }); return it; };
+    var wall = function () { return { F: "Front wall", B: "Back wall", L: "Left wall", R: "Right wall", U: "Ceiling", D: "Floor" }[me.spot[0]]; };
+    var spot = function () { return item().aria.replace(/^Locus ./, ""); };
+    var tell = function (f) { app.setState({}, function () { me.sync(app); me.talk(app, app.state.err || f()); }); }; // after the change is on screen
+    var room = function () { return "Room " + app.vals.roomNo + ", " + app.vals.filledCount + " filled"; };
+    var task = function () { var c = app.vals.recall; return c.done ? c.score : c.wall + " " + c.id[1] + ", " + c.place; };
+    // another room: first leave the open locus, but never with unsaved text
+    var go = function (to, say) {
+      if (s.rc || app.stay()) trip = 0;
+      if (s.rc) return no("Not during Recall");
+      if (app.stay()) return tell(function () { return ""; });
+      var was = JSON.stringify(app.lastRoom);
+      app.setState(Object.assign({ sel: null, doc: null, err: "" }, to), function () {
+        me.sync(app);
+        n < 0 && JSON.stringify(app.lastRoom) === was ? no("No further. " + say()) : me.talk(app, say());
+      });
+    };
+    var level = function () { return "Level " + app.vals.levelIdx + ", " + app.vals.levelName; };
+    var domain = function () { return "Domain " + app.vals.domainIdx + ", " + app.vals.domainName; };
+    var building = function () { return app.vals.buildingName; };
+    var place = function (id) { // to another spot
+      if (s.rc) return no("Not during Recall");
+      if (s.sel) { app.spot(id); return tell(spot); }
+      me.spot = id;
+      glide(app);
+      app.sfx("tick", 3);
+      tell(spot);
+    };
+    var idle = function (f) { r.idle ? f() : no("Close first, with a fist"); };
+    if (s.page && key !== "fist") return no("Close the page first, with a fist");
+    var out = me.walk;
+    if (out) { // the finger chooses, a pinch or a push goes in
+      if (key === "pinch" || key === "open-in") {
+        app.sfx("whoosh");
+        if (out.at === 2) { me.walk = null; app.setState({ rm: out.x }); return tell(room); }
+        var name = facing(app, out);
+        me.walk = { at: 2, x: s.rm, y: 0 };
+        app.setState({ ry: (9 - out.y) * 50, rx: out.x * 50 });
+        return tell(function () { return name + ". Point at a door"; });
+      }
+      if (key === "fist" || key === "open-out") {
+        if (out.at === 1 && key === "open-out") return;
+        app.sfx("room");
+        me.walk = out.at === 2 ? { at: 1, x: r.domainIdx, y: 9 - r.levelIdx } : null;
+        return tell(function () { return out.at === 2 ? "Outside" : room(); });
+      }
+      if (out.at === 1 && /^open-(left|right)$/.test(key)) return go({ bd: (r.buildingIdx + plus + r.buildings) % r.buildings }, building);
+      return no("Pinch to go in, fist to go back");
+    }
+    if (key !== "fist+fist") sure = "";
+    if (key !== "fist") quit = false;
+    trip = n < 0 ? 0 : k[0] === JUTSU.travel[trip + 1].split("+")[0] ? trip + 1 : k[0] === "four" ? 1 : 0;
+    var there = trip === 3;
+    if (there) trip = 0;
+
+    if (n >= 0 && JUMPS[k[0]]) {
+      if (k[0] === "index") return n ? place(me.spot[0] + n) : no("Spots are 1 to 9");
+      if (k[0] === "two") return go({ rm: n }, there ? function () { return ["Travel", level(), domain(), room()].join(". "); } : room);
+      if (k[0] === "three") return go({ rx: n * 50 }, domain);
+      if (k[0] === "four") return go({ ry: n * 50 }, level);
+      return n && n <= r.buildings ? go({ bd: n - 1 }, building) : no("Buildings are 1 to " + r.buildings);
+    }
+    if (m[0] === "open") {
+      var w = me.spot[0], ring = "FRBL", to = w;
+      if (m[1] === "in" || m[1] === "out") {
+        var next = depth + (m[1] === "in" ? 1 : -1);
+        if (next < 0 && !s.sel && !s.rc && !s.rt) { // one more step back is the street
+          me.walk = { at: 1, x: r.domainIdx, y: 9 - r.levelIdx };
+          app.sfx("whoosh");
+          return tell(function () { return "Outside " + building() + ". Point at a window"; });
+        }
+        if (next < 0 || next > 3) return no("No further");
+        depth = next;
+        glide(app);
+        app.sfx("room");
+        return me.talk(app, depth ? "Step " + depth : "Whole room");
+      }
+      if (/left|right/.test(m[1])) to = ring.indexOf(w) < 0 ? w : ring[(ring.indexOf(w) + plus + 4) % 4];
+      else if (m[1] === "up") to = w === "D" ? back : "U";
+      else to = w === "U" ? back : "D";
+      if (to === w) return no("No further. " + wall());
+      if (ring.indexOf(w) >= 0) back = w; // looking up and down again ends at the same wall
+      me.spot = to + me.spot[1];
+      glide(app);
+      app.sfx("room");
+      return tell(function () { return wall() + ", " + spot(); });
+    }
+    if (m[0] === "index") {
+      var c = me.spot[1] - 1, x = c % 3 + (m[1] === "right") - (m[1] === "left"), y = Math.floor(c / 3) + (m[1] === "down") - (m[1] === "up");
+      return x < 0 || x > 2 || y < 0 || y > 2 ? no("Edge") : place(me.spot[0] + (y * 3 + x + 1));
+    }
+    if (m[0] === "two") return go({ rm: Math.max(0, Math.min(9, s.rm + plus)) }, room);
+    if (m[0] === "three") return go({ rx: Math.max(0, Math.min(r.domainCount - 1, r.domainIdx + plus)) * 50 }, domain);
+    if (m[0] === "four" && /up|down/.test(m[1])) return go({ ry: Math.max(0, Math.min(9, r.levelIdx + plus)) * 50 }, level);
+    if (m[0] === "four") return go({ bd: (r.buildingIdx + plus + r.buildings) % r.buildings }, building);
+
+    if (key === "pinch") {
+      if (r.recall) {
+        if (r.recall.done) return no("Recall is over. Thumb up to finish");
+        r.recall.reveal();
+        return tell(function () { return app.vals.recall.text; });
+      }
+      app.moved = 0;
+      if (!s.sel || s.sel.id !== me.spot) item().pick();
+      return tell(function () { return s.mv ? "Put down at " + spot() : spot() + (app.vals.doc ? ". " + app.vals.doc : ""); });
+    }
+    if (key === "fist") {
+      if (!s.page && r.idle) return;
+      if (!quit) s.err = ""; // a warning another sign gave is not this fist's: only a second fist discards text
+      quit = true;
+      app.back();
+      return tell(function () { return app.vals.recall ? app.vals.recall.score : "Closed"; });
+    }
+    if (key === "up") {
+      if (r.recall && r.recall.done) { r.recall.close(); return tell(function () { return "Recall finished"; }); }
+      if (r.recall) { if (!r.recall.shown) return no("Pinch first, to check"); r.recall.got(); return tell(task); }
+      if (!r.editing) return no("Nothing to save");
+      r.onSave();
+      return tell(function () { return "Saved"; });
+    }
+    if (key === "down") {
+      if (!r.recall || !r.recall.shown || r.recall.done) return no(r.recall ? "Pinch first, to check" : "Only in Recall");
+      r.recall.missed();
+      return tell(task);
+    }
+    if (key === "L") return tell(function () { return r.recall ? task() : [building(), level(), domain(), room(), wall(), spot()].join(". "); });
+    if (key === "fist+index") return idle(function () {
+      r.openRecall();
+      app.setState({}, function () {
+        var p = app.vals.recallPage, due = app.vals.dueCount;
+        if (!due && !p.room) { app.vals.closePage(); return no("Nothing to recall in this room"); }
+        due ? p.startDue() : p.startRoom();
+        tell(function () { return "Recall, " + app.state.rc.list.length + (due ? " due. " : " in this room. ") + task(); });
+      });
+    });
+    if (key === "pinch+pinch" || key === "fist+fist") {
+      if (s.mv || s.rc || s.rt) return no("Not now");
+      if (app.stay()) return tell(function () { return ""; });
+      if (!item().filled) return no(spot());
+      if (key === "fist+fist" && sure !== r.roomKey + me.spot) {
+        sure = r.roomKey + me.spot;
+        return no("This deletes " + spot() + ". Both fists again to confirm");
+      }
+      sure = "";
+      app.moved = 0;
+      if (!s.sel || s.sel.id !== me.spot) item().pick();
+      app.setState({}, function () {
+        if (key === "pinch+pinch") { app.vals.onMove(); return tell(function () { return "Picked up. Go to a spot and pinch to put it down"; }); }
+        app.vals.onClear();
+        app.setState({}, function () {
+          if (item().filled) app.vals.onClear(); // a locus with a text asks once more
+          app.setState({}, function () { if (!app.state.err) app.vals.onClose(); tell(function () { return "Cleared"; }); });
+        });
+      });
+      return;
+    }
+    if (key === "up+up" || key === "down+down") {
+      if (s.muted === (key === "up+up")) r.toggleSound();
+      return tell(function () { return key === "up+up" ? "Sound on" : "Sound off"; });
+    }
+    if (key === "L+L") {
+      me.view = (me.view + 1) % 3;
+      app.sfx("room");
+      return tell(function () { return ["Room", "Map", "Dark. The same gestures work"][me.view]; });
+    }
+    if (key === "fist+open") return me.practise(app);
+    var page = { "fist+two": ["openSearch", "Search"], "fist+three": ["openFill", "Quick fill"], "fist+four": ["openSettings", "Settings"] }[key];
+    idle(function () { app.sfx("pop"); r[page[0]](); tell(function () { return page[1]; }); });
+  };
+
+  // ---- Practice: each gesture goes from concrete (your hand beside a drawn one) through pictorial (a drawing
+  // of what it does) to abstract (dark, only its name spoken). Nothing in the palace changes meanwhile.
+  var scores = {};
+  try { scores = JSON.parse(localStorage.getItem("memory-building-hands")) || {}; } catch {}
+  var picked = []; // the signs chosen on the Practise page, none: all of them, in order
+  try { picked = JSON.parse(localStorage.getItem("memory-building-lessons")).filter(function (l) { return LESSONS.indexOf(l) >= 0; }); } catch {}
+  var GROUPS = [["Look and step", /^open-/], ["Spots", /^index|^pinch|^fist\+fist/], ["Rooms", /^two[-+]/], ["Domains", /^three/], ["Levels and buildings", /^four|^open\+/], ["Recall", /^fist\+index|^up$|^down$/], ["Jutsu", /^travel/], ["Everything else", /./]];
+  // -> the Practise page
+  me.choice = function (app) {
+    var left = LESSONS.slice(), has = function (l) { return picked.indexOf(l) >= 0; };
+    var set = function (list, on) { // LESSONS order, each once
+      picked = LESSONS.filter(function (l) { return list.indexOf(l) >= 0 ? on : has(l); });
+      app.store({ "memory-building-lessons": JSON.stringify(picked) });
+      app.sfx("tick", on ? 5 : 1);
+      app.setState({});
+    };
+    return { label: picked.length ? picked.length + " chosen" : "None chosen: all, a few at a time", none: !picked.length,
+      clear: function () { set(LESSONS, false); },
+      start: function () { app.setState({ page: null }, function () { me.practise(app); }); },
+      groups: GROUPS.map(function (g) {
+        var mine = left.filter(function (l) { return g[1].test(l); }), all = mine.every(has);
+        left = left.filter(function (l) { return mine.indexOf(l) < 0; });
+        return { name: g[0], on: all, go: function () { set(mine, !all); }, signs: mine.map(function (l) {
+          return { name: MOVES[l] || JUTSU[l] && JUTSU[l][0] || JUMPS[l.split("+")[0]] + " by number", on: has(l), score: score(l) + "/" + LEARNED, go: function () { set([l], !has(l)); } };
+        }) };
+      }) };
+  };
+  var score = function (l) { return Number.isInteger(scores[l]) ? Math.max(0, Math.min(LEARNED, scores[l])) : 0; };
+  me.practise = function (app) {
+    if (me.drill) { me.drill = null; me.reset(); me.talk(app, "Practice over"); return; }
+    me.drill = { lesson: "" };
+    next(app);
+  };
+  function next(app) {
+    var open = picked.length ? picked : LESSONS.filter(function (l) { return score(l) < LEARNED; }).slice(0, 4), old = picked.length ? [] : LESSONS.filter(function (l) { return score(l) >= LEARNED; });
+    var from = (old.length && (!open.length || Math.random() < 0.25) ? old : open).filter(function (l, i, all) { return all.length === 1 || l !== me.drill.lesson; });
+    var l = from[Math.floor(Math.random() * from.length)], top = l[0] === "o" ? 6 : 9;
+    var todo = (JUTSU[l] ? JUTSU[l].slice(1) : [l]).map(function (k) { return k.replace("#", DIGITS[1 + Math.floor(Math.random() * top)]); }), key = todo.shift();
+    var name = me.name(key) + todo.map(function (k) { return ", " + me.name(k).toLowerCase(); }).join("");
+    me.drill = { lesson: l, key: key, todo: todo, to: JUTSU[l] && [key].concat(todo).map(function (k) { return digit(k.split("+")[1]); }), name: JUTSU[l] ? JUTSU[l][0] + ": " + name.toLowerCase() : name, stage: Math.min(2, Math.floor(score(l) / 3)), t: performance.now(), hint: false, done: false };
+    me.talk(app, me.drill.name + (me.drill.stage ? "" : ". " + me.how(key)));
+  }
+  var answer = function (app, key) {
+    var d = me.drill, same = function (k) { return k.replace(/\+(up|down)$/, JUMPS[k.split("+")[0]] ? "+side" : "$&"); };
+    if (d.done) return;
+    if (same(key) !== d.key) {
+      if (key === "fist+open") return me.practise(app);
+      app.sfx("clear");
+      scores[d.lesson] = Math.max(0, score(d.lesson) - 1);
+      d.hint = true;
+      me.talk(app, "That was " + me.name(key) + ". " + me.name(d.key) + ": " + me.how(d.key));
+    } else if (d.todo.length) { // the next sign of a jutsu
+      d.key = d.todo.shift();
+      d.t = performance.now();
+      app.sfx("tick", 3);
+      d.stage ? app.setState({}) : me.talk(app, me.how(d.key));
+    } else {
+      app.sfx("chime");
+      if (!d.stage || !d.hint) scores[d.lesson] = Math.min(LEARNED, score(d.lesson) + 1);
+      d.done = true;
+      app.setState({});
+      setTimeout(function () { if (me.drill === d) next(app); }, 900);
+    }
+    app.store({ "memory-building-hands": JSON.stringify(scores) });
+  };
+
+  // ---- Drawings, as rectangles for the template: [x, y, width, height, turn, colour]
+  var SKIN = "#EEF0FA", LAMP = "#FFE29A", DIM = "#3A4580";
+  var draw = function (pose, mirror) {
+    var on = { open: "11111", index: "01000", two: "01100", three: "01110", four: "01111", fist: "00000", up: "10000", down: "10000", side: "10000", L: "11000", seven: "11100", eight: "11110", pinch: "01111" }[pose], out = [];
+    for (var i = 1; i < 5; i++) out.push([44 + i * 26, on[i] === "1" ? [0, 34, 20, 30, 52][i] : 112, 22, on[i] === "1" ? 110 : 30, "", SKIN]);
+    if (pose === "up" || pose === "down") { // from the side: the fingers point across
+      out = [[66, 30, 28, 90, "", LAMP], [50, 110, 80, 104, "", SKIN]];
+      for (i = 0; i < 4; i++) out.push([134, 112 + i * 26, 36, 22, "", SKIN]);
+      return { rects: out, turn: pose === "down" ? "rotate(180 110 120)" : "" };
+    }
+    if (pose === "pinch") out[0] = [40, 62, 22, 80, "rotate(-14 51 142)", LAMP];
+    out.push([68, 130, 104, 84, "", SKIN]);
+    out.push(pose === "pinch" ? [30, 66, 24, 90, "rotate(-8 42 150)", LAMP] : on[0] === "1" ? [2, 146, 74, 24, "rotate(24 76 158)", SKIN] : [72, 158, 70, 22, "", "#AAB3DA"]);
+    return { rects: out, turn: mirror ? "translate(200 0) scale(-1 1)" : "" };
+  };
+  var scene = function (pose) { // what the gesture is about
+    var out = [], i;
+    if (pose === "index") for (i = 0; i < 9; i++) out.push([20 + i % 3 * 58, 40 + Math.floor(i / 3) * 58, 50, 50, "", i === 4 ? LAMP : DIM]);
+    if (pose === "two") for (i = 0; i < 5; i++) out.push([4 + i * 40, 104, 32, 40, "", i === 2 ? LAMP : DIM]);
+    if (pose === "three") for (i = 0; i < 25; i++) out.push([20 + i % 5 * 34, 40 + Math.floor(i / 5) * 34, 24, 24, "", i % 5 === 2 ? LAMP : DIM]);
+    if (pose === "four") for (i = 0; i < 25; i++) out.push([20 + i % 5 * 34, 40 + Math.floor(i / 5) * 34, 24, 24, "", i > 9 && i < 15 ? LAMP : DIM]);
+    if (pose === "open") out = [[10, 30, 180, 180, "", DIM], [50, 70, 100, 100, "", LAMP]];
+    return { rects: out, turn: "" };
+  };
+  var towers = { rects: [[4, 90, 52, 124, "", DIM], [70, 40, 60, 174, "", LAMP], [144, 74, 52, 140, "", DIM]], turn: "" };
+  var cells = function (r) { // the wall in front, as nine squares
+    return "123456789".split("").map(function (n) {
+      var it; r.cubeFaces.forEach(function (f) { f.items.forEach(function (i) { if (i.id === me.spot[0] + n) it = i; }); });
+      return { n: n, style: "background-color:" + (it.filled ? LAMP : DIM) + ";color:" + (it.filled ? "#171C3D" : SKIN) + ";box-shadow:" + (me.spot[1] === n ? "0 0 0 .08em #EEF0FA" : "none") };
+    });
+  };
+  // The picture of Travel: a floor lights up, then a window in it, then a room below. to: [level, domain, room], n: how many of them.
+  var travel = function (to, n) {
+    var out = [[14, 0, 172, 172, "", "#171C3D"]], i;
+    for (i = 0; i < 100; i++) {
+      var floor = 9 - Math.floor(i / 10) === to[0], column = i % 10 === to[1];
+      out.push([22 + i % 10 * 16, 8 + Math.floor(i / 10) * 16, 12, 12, "", floor && (n < 2 || column) ? LAMP : floor || column && n > 1 ? "#AAB3DA" : DIM]);
+    }
+    for (i = 0; i < 10; i++) out.push([22 + i * 16, 184, 12, 30, "", n > 2 && i === to[2] ? LAMP : DIM]);
+    return { rects: out, turn: "" };
+  };
+  // -> the grid over the camera picture while one finger is up, or null
+  me.nine = function (app) {
+    return me.on && me.pose === "index" && !me.drill && !me.view && !me.walk && !app.state.page && !app.state.rc ? cells(app.vals) : null;
+  };
+  // -> what the full-screen sheet shows, or null
+  me.sheet = function (app) {
+    var d = me.drill, r = app.vals, course = picked.length ? picked : LESSONS, learned = course.filter(function (l) { return score(l) >= LEARNED; }).length;
+    if (app.state.page || !d && !me.view && !me.walk) return null;
+    var leave = function () { if (d) me.practise(app); else { me.view = 0; me.walk = null; app.setState({}); } };
+    if (!d && me.walk && me.view < 2) {
+      var out = me.walk, ring = function (on) { return ";box-shadow:" + (on ? "0 0 0 16px #EEF0FA" : "none"); };
+      return { leave: leave, camera: true, title: facing(app, out), foot: "Point, then pinch to go in. A fist goes back",
+        walk: { style: "background-color:" + r.buildingColor + ";grid-template-columns:repeat(" + (out.at === 1 ? r.domainCount : 10) + ",minmax(0,1fr))",
+          cells: out.at === 1 ? r.cells.map(function (c, i) { var on = i === out.y * r.domainCount + out.x; return { n: "", style: "background-color:" + (on ? "#EEF0FA" : c.bg) + ring(on) }; })
+            : r.roomBtns.map(function (b, i) { var on = i === out.x; return { n: i, style: "color:" + (on ? "#171C3D" : b.pressed === "true" ? SKIN : b.fg) + ";background-color:" + (on ? "#EEF0FA" : "#171C3D") + ring(on) }; }) } };
+    }
+    if (!d) return { dark: me.view === 2, leave: leave, map: me.view === 1 && { cells: cells(r), wall: me.spot[0], lines: [r.buildingName, "Level " + r.levelIdx, "Domain " + r.domainIdx, "Room " + r.roomNo], said: r.recall && !r.recall.shown ? "" : me.said.slice(0, 90) } };
+    var k = d.key.split("+"), m = d.key.split("-"), show = !d.stage || d.hint, heard = !app.state.muted && voice("en"), dark = d.stage === 2 && !d.hint && !d.done;
+    return { dark: dark, leave: leave, camera: !d.stage && !d.done,
+      // without a voice the name has to be written, also in the dark
+      title: dark && heard ? "" : d.name, sub: d.done ? "Right" : show ? me.how(d.key) : "",
+      foot: dark ? "" : ["Concrete", "Pictorial", "Abstract"][d.stage] + ". " + learned + " of " + course.length + " learned. Tap to stop",
+      pics: dark ? [] : show ? k.map(function (p, i) { return draw(k[1] ? p : m[0], k[1] && !i); }).concat(d.to ? travel(d.to, 3 - d.todo.length) : []) : [d.to ? travel(d.to, 3 - d.todo.length) : /^four-(l|r)|^open\+/.test(d.key) ? towers : scene(k[1] ? k[0] : m[0])].filter(function (p) { return p.rects.length; }),
+      big: !dark && !show && k[1] && JUMPS[k[0]] ? digit(k[1]) : "",
+      arrow: dark || !DIRS[m[1]] ? "" : { left: "rotate(180 100 100)", right: "rotate(0 100 100)", up: "rotate(-90 100 100)", down: "rotate(90 100 100)", in: "in", out: "out" }[m[1]] };
+  };
+  me.live = function () { // the shape seen now, and what it is about
+    var k = me.pose.split("+");
+    if (!me.pose) return "";
+    return k[1] ? me.name(me.pose) || "Two hands" : SHAPES[me.pose][0] + (!me.walk && SHAPES[me.pose][1] ? ": " + SHAPES[me.pose][1] : "");
+  };
+  me.list = function () {
+    var by = {};
+    Object.keys(MOVES).forEach(function (key) { if (key.indexOf("+") < 0) { var m = key.split("-"); (by[m[0]] = by[m[0]] || []).push((m[1] ? m[1] + ": " : "") + MOVES[key][0].toLowerCase() + MOVES[key].slice(1)); } });
+    return [["One hand: shape and movement"].concat(Object.keys(by).map(function (s) { return [SHAPES[s][0], by[s].join(", ")]; })),
+      ["Left hand what, right hand number"].concat(Object.keys(JUMPS).map(function (s) { return [SHAPES[s][0], JUMPS[s] + " by number"]; }), [["Numbers", "Thumb is 5, each finger 1. Fist 0, open hand 9"]]),
+      ["Two hands"].concat(Object.keys(MOVES).filter(function (key) { return key.indexOf("+") > 0; }).map(function (key) { return [MOVES[key], me.how(key)]; })),
+      ["Jutsu: signs one after another", [JUTSU.travel[0], "Level, domain, room, each by number"]]];
+  };
+
+  me.ref = function (v) { video = v; if (v) v.srcObject = stream; };
+  me.dot = function (d) { dot = d; };
+  me.cur = function (c) { cur = c; };
+
+  me.stop = function (app, msg) {
+    if (!me.on) return;
+    run++;
+    me.on = false; me.msg = msg || ""; me.pose = me.say = me.said = "";
+    me.view = depth = 0; me.drill = me.walk = goal = null; me.reset();
+    if (synth) synth.cancel();
+    if (lock) { lock.release(); lock = null; }
+    if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+    stream = null;
+    app.setState({ at: [0, 0, 0, 0] }, function () { app.vals.look(); });
+  };
+
+  me.start = function (app) {
+    var id = ++run, live = function () { return id === run; };
+    var end = function (msg) { if (live()) { app.sfx("clear"); me.stop(app, msg); } };
+    me.on = true; me.msg = "Starting…";
+    app.setState({});
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: 640, height: 480 } }).then(function (s) {
+      if (!live()) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
+      stream = s;
+      if (video) video.srcObject = s;
+      s.getTracks()[0].onended = function () { end("The camera stopped"); };
+      if (!detector) me.msg = "Getting hand tracking. The first time is a download of about 12 MB";
+      app.setState({});
+      return (detector ? Promise.resolve(detector) : me.load()).then(function (d) {
+        detector = d;
+        if (!live()) return;
+        me.msg = "";
+        // a phone nobody touches would go to sleep, and the camera with it
+        if (navigator.wakeLock) navigator.wakeLock.request("screen").then(function (l) { live() ? lock = l : l.release(); }, function () {});
+        me.sync(app);
+        me.talk(app, "Hands on" + (voice("en") ? "" : ". This device has no voice, so answers are only written"));
+        loop(app, live, end);
+      }, function () { end("Couldn't get hand tracking. Check the connection and try again"); });
+    }, function (e) {
+      end(e && e.name === "NotAllowedError" ? "The camera is blocked. Allow it in the browser's site settings" : "Can't open the camera");
+    });
+  };
+
+  function loop(app, live, end) {
+    var hand = null, list = [], seen = "", times = 0, last = performance.now(), next = 0, busy = false, lost = 0;
+    var tip = { x: 1600, y: 720 }, aim = null, held = 0, spent = null; // spent: the box just pressed, to be left before the next press
+
+    var spot = function () {
+      var r = document.getElementById("stage").getBoundingClientRect();
+      return { x: r.left + tip.x * r.width / 3200, y: r.top + tip.y * r.height / 1440 };
+    };
+    var under = function () { var c = spot(); return document.elementFromPoint(c.x, c.y); };
+    var say = function (t) { if (me.say !== t) { me.say = t; app.setState({}); } };
+
+    var press = function (el) {
+      if (el.matches("input, textarea")) { el.focus(); return; }
+      // browsers open a file picker only for a real touch or click
+      if (el.matches("[data-finger]")) { app.sfx("clear"); say("Tap this one with your finger"); return; }
+      app.audio();
+      app.moved = 0; // or the end of an earlier drag would swallow it
+      el.click();
+    };
+
+    // The middle 60% of the picture covers the whole screen, so the hand stays in view at the edges.
+    var follow = function (dt) {
+      var x = 1600 + clamp((hand.tx - 0.5) / 0.3, 1) * 1599, y = 720 + clamp((hand.ty - 0.45) / 0.3, 1) * 719;
+      var k = 1 - Math.exp(-dt * (5 + Math.hypot(x - tip.x, y - tip.y) / 40)); // steady when near, quick when far
+      tip.x += (x - tip.x) * k;
+      tip.y += (y - tip.y) * k;
+    };
+    var point = function (dt) {
+      follow(dt);
+      var hit = under(), el = hit && hit.closest("button, input, textarea");
+      if (el && el.disabled) el = null;
+      // a box, not the element: a press can redraw the button under the finger
+      var c = spot();
+      if (spent && (c.x < spent.left || c.x > spent.right || c.y < spent.top || c.y > spent.bottom)) { spent = null; say(""); }
+      held = el && el === aim && !spent ? held + dt : 0;
+      aim = el;
+      if (held >= DWELL) { held = 0; spent = el.getBoundingClientRect(); press(el); }
+    };
+
+    // Outside. The light keeps to its window until the finger is well out of it, and what goes in is what was
+    // last said: closing the fingers for a pinch moves the fingertip.
+    var choose = function (dt) {
+      var w = me.walk, cols = w.at === 1 ? app.vals.domainCount : 10, x = tip.x / 3200 * cols, y = tip.y / 144;
+      follow(dt);
+      var a = Math.abs(x - w.x - 0.5) > 0.75 ? Math.floor(x) : w.x, b = w.at === 1 && Math.abs(y - w.y - 0.5) > 0.75 ? Math.floor(y) : w.y;
+      if (a !== w.x || b !== w.y) { w.last = w.last || [w.x, w.y]; w.x = a; w.y = b; w.t = 0; app.sfx("tick", 9 - b); app.setState({}); }
+      w.t = (w.t || 0) + dt;
+      if (w.last && w.t > 0.35) { w.last = null; me.talk(app, facing(app, w)); }
+    };
+    var settle = function () { // the finger is gone before the last thing was said
+      var w = me.walk;
+      if (w && w.last) { w.x = w.last[0]; w.y = w.last[1]; w.last = null; app.setState({}); }
+    };
+
+    var scroll = function (dt) {
+      var all = [].filter.call(document.querySelectorAll(app.state.page ? ".page .list" : "#locus-note"), function (l) { return l.scrollHeight > l.clientHeight; });
+      var hit = under(), l = all.find(function (l) { return l.contains(hit); }) || all[0]; // two lists: the one pointed at last
+      if (l) l.scrollTop += push(hand.y - 0.5) * 1500 * dt;
+    };
+    // every finger on the camera picture: yellow is out, blue is folded
+    var bones = function (r) {
+      var c = dot && dot.querySelector("canvas"), g = c && c.getContext("2d");
+      if (!g) return;
+      g.clearRect(0, 0, c.width, c.height);
+      r.landmarks.forEach(function (p, i) {
+        var at = function (n) { return [(1 - p[n].x) * c.width, p[n].y * c.height]; };
+        var line = function (list, colour) {
+          [["#171C3D", 18, 26], [colour, 10, 18]].forEach(function (s) { // a dark edge, to show on any background
+            g.strokeStyle = g.fillStyle = s[0]; g.lineWidth = s[1];
+            g.beginPath();
+            list.forEach(function (n) { g.lineTo.apply(g, at(n)); });
+            g.stroke();
+            list.forEach(function (n) { var q = at(n); g.fillRect(q[0] - s[2] / 2, q[1] - s[2] / 2, s[2], s[2]); });
+          });
+        };
+        line([1, 0, 5, 9, 13, 17, 0], SKIN); // the palm
+        fingers(r.worldLandmarks[i]).forEach(function (out, f) { line([1, 2, 3, 4].map(function (n) { return f * 4 + n; }), out ? LAMP : "#8CF0FF"); });
+      });
+    };
+    var found = function (r) {
+      busy = false;
+      lost = 0;
+      if (!live()) return;
+      bones(r);
+      var wide = video ? video.videoWidth / video.videoHeight : 1;
+      var all = r.landmarks.map(function (p, i) {
+        p = p.map(function (q) { return { x: (1 - q.x) * wide, y: q.y }; }); // mirrored, in picture heights
+        var pose = me.shape(r.worldLandmarks[i], p, me.pose.indexOf("pinch") >= 0), at = pose === "index" ? p[8] : p[9]; // the fingertip, or the palm
+        return { pose: pose, x: at.x, y: at.y, tx: p[8].x / wide, ty: p[8].y, size: Math.hypot(p[0].x - p[9].x, p[0].y - p[9].y) };
+      }).sort(function (a, b) { return a.x - b.x; });
+      var pose = all.every(function (h) { return h.pose; }) ? all.map(function (h) { return h.pose; }).join("+") : "";
+      times = pose === seen ? times + 1 : 1;
+      seen = pose;
+      if (times < 2 && pose !== me.pose) return; // one odd frame changes nothing
+      list = all;
+      hand = all.length === 1 ? all[0] : null;
+      if (pose !== me.pose) { me.pose = pose; app.setState({}); }
+    };
+
+    var frame = function (now) {
+      if (!live()) return;
+      var s = app.state, dt = Math.min(0.1, (now - last) / 1000), d = me.drill;
+      last = now;
+      if (!busy && now >= next && video && video.readyState > 1) {
+        busy = true;
+        next = now + 66;
+        detector.detect(video, now).then(found, function () {
+          busy = false; // the browser can miss a picture while the layout changes; a broken worker has cleared the detector
+          if (!detector || ++lost > 30) end("Hand tracking stopped working");
+        });
+      }
+      if (app.drag) goal = null; else if (goal) step(app, dt);
+      // pages hold lists and buttons, so there one finger is a pointer
+      var pose = hand && !d ? me.pose : "", points = pose === "index" && !!s.page, reads = pose === "open" && (s.page || s.sel);
+      if (points) point(dt); else { aim = spent = null; held = 0; if (me.say) say(""); }
+      var picks = pose === "index" && !!me.walk && !s.page;
+      if (picks) choose(dt); else settle();
+      if (cur) {
+        cur.style.cssText = points ? "transform:translate(" + tip.x.toFixed(1) + "px," + tip.y.toFixed(1) + "px)" : "display:none";
+        cur.firstChild.style.transform = "scaleY(" + (spent ? 1 : held / DWELL).toFixed(2) + ")";
+      }
+      if (reads) scroll(dt);
+      var key = points || picks || reads ? "" : me.read(list, me.pose, now / 1000, !!d);
+      if (key) d ? answer(app, key) : act(app, key);
+      var nine = dot && dot.querySelector(".hand-nine");
+      if (nine) {
+        var set = rd && rd.pose === "index" && now / 1000 - rd.t >= SETTLE, high = set && WAY * rd.size * dot.clientHeight, w = high && WAY * rd.size * dot.clientWidth * video.videoHeight / video.videoWidth;
+        nine.style.cssText = set ? "width:" + 3 * w + "px;height:" + 3 * high + "px;font-size:" + high / 2 + "px;left:" + (rd.x / rd.size / WAY - rd.from % 3 - 0.5) * w + "px;top:" + (rd.y / rd.size / WAY - Math.floor(rd.from / 3) - 0.5) * high + "px" : "display:none";
+      }
+      if (d && d === me.drill && !d.hint && !d.done && now - d.t > 6000) { d.hint = true; me.talk(app, me.how(d.key)); }
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }
+  return me;
+})();
+</script>
+<script>
 /*! Includes minified copies of:
  * Preact, Copyright (c) 2015-present Jason Miller, MIT License
  * htm, Copyright 2018 Google Inc., Apache License 2.0
  * Full texts: THIRD_PARTY_LICENSES.txt */
 (()=>{var C,Ye,ot,z,be,ue,ze,le,Le,we,ye,rt,oe=Symbol.for("pv"),ce={},de=[],at=/^m(i|n|o|s|text|space)$/,$e=Array.isArray,ke=de.slice,X=Object.assign;function I(t){t&&t.parentNode&&t.remove()}function Ue(t,e,n){var r,s,o,a={},l=arguments.length;for(o in e)o=="key"?r=e[o]:o=="ref"&&typeof t!="function"?s=e[o]:a[o]=e[o];return l>2&&(a.children=l>3?ke.call(arguments,2):n),ne(t,a,r,s,null)}function ne(t,e,n,r,s){var o={type:t,props:e,key:n,ref:r,__k:null,__:null,__b:0,__e:null,__c:null,constructor:oe,__v:s||++Ye,__i:-1,__u:0};return!s&&C.vnode&&C.vnode(o),o}function _e(t){return t.children}function H(t,e){this.props=t,this.context=e,this.__g=0}function L(t,e){if(e==null)return t.__&&L(t.__,t.__i+1);for(var n;e<t.__k.length;e++)if((n=t.__k[e])&&n.__e)return n.__e;return typeof t.type!="function"||t.props.__P?null:L(t)}function it(t){var e,n=t.__v,r=n.__e,s=[],o=[],a=t.__P;a&&((e=X({constructor:oe},n)).__v=n.__v+1,C.vnode&&C.vnode(e),Ce(a,e,n,t.__n,a.namespaceURI,32&n.__u?[r]:null,s,r||L(n),32&n.__u,o),e.__v=n.__v,e.__.__k[e.__i]=e,je(s,e,o),n.__=n.__e=null,e.__e!=r&&Re(e))}function Re(t){if((t=t.__)&&t.__c&&!t.props.__P)return t.__e=null,t.__k.some(function(e){return e&&(t.__e=e.__e)}),Re(t)}function Ae(t){(8&t.__g||(t.__g|=8,z.push(t),ue++))&&be==C.debounceRendering||((be=C.debounceRendering)||queueMicrotask)(We)}function We(){try{for(var t,e=1;z.length;)z.length>e&&z.sort(ze),t=z.shift(),e=z.length,8&t.__g&&it(t)}finally{(ue=z.length)&&(be||queueMicrotask)(We)}}function Ie(t,e,n,r,s,o,a,l,h,v,p){var b,g,i,c,m,d,f=r.__k||de,_=e.length;for(h=st(n,e,f,h,_),b=0;b<_;b++)(i=n.__k[b])!=null&&(g=~i.__i&&f[i.__i]||ce,i.__i=b,d=Ce(t,i,g,s,o,a,l,h,v,p),c=i.__e,(g.ref!=i.ref||8&g.__u)&&(g.ref&&De(g.ref,null,i,g),i.ref&&p.push(i.ref,i.__c||c,i)),m=m||c,4&i.__u?(h=Xe(i,h,t,!g.__v),g.__e&&(g.__e=null)):typeof i.type=="function"&&d!==void 0?h=d:c&&(h=c.nextSibling),i.__u&=-21);return n.__e=m,h}function st(t,e,n,r,s){var o,a,l,h,v,p,b,g,i,c=n.length,m=c,d=0,f=0,_=t.__k=Array(s);for(o=0;o<s;o++)(a=e[o])!=null&&typeof a!="boolean"&&typeof a!="function"?(typeof a!="object"||a.constructor===String?a=_[o]=ne(null,a):$e(a)?a=_[o]=ne(_e,{children:a}):a.constructor===oe&&a.__b?a=_[o]=ne(a.type,a.props,a.key,a.ref,a.__v):_[o]=a,h=o+d,a.__=t,a.__b=t.__b+1,l=null,~(v=a.__i=lt(a,n,h,m))&&(m--,(l=n[v])&&(l.__u|=2)),l&&l.__v?(a.__u|=16,v==h-1?d--:v==h+1?d++:v!=h&&(v>h?d--:d++,f=1)):(~v||(s>c?d--:s<c&&d++),typeof a.type!="function"&&(a.__u|=4))):_[o]=null;if(f){for(p=[],b=[],o=0;o<s;o++)if((a=_[o])&&16&a.__u){for(d=0,g=p.length;d<g;)p[i=d+g>>1]<a.__i?d=i+1:g=i;p[d]=a.__i,b[o]=d+1}for(d=p.length;o--;)b[o]&&(b[o]==d?d--:_[o].__u|=4)}if(m)for(o=0;o<c;o++)!(l=n[o])||2&l.__u||(l.__e==r&&(r=L(l)),Fe(l,l));return r}function Xe(t,e,n,r){var s,o,a,l;if(typeof t.type=="function"){if(t.props.__P)return e;if(s=t.__k)for(o=0;o<s.length;o++)s[o]&&(s[o].__=t,e=Xe(s[o],e,n,!1));return e}for(e&&!e.parentNode&&(e=L(t))&&!e.parentNode&&(e=null),a=t.__e,l=e;l&&l.nodeType==8;)l=l.nextSibling;for(a!=l&&(!r&&n.moveBefore&&a.parentNode?n.moveBefore(a,e):n.insertBefore(a,e||null)),e=a;(e=e&&e.nextSibling)&&e.nodeType==8&&!e.data.startsWith("$s"););return e}function lt(t,e,n,r){var s,o=t.key,a=t.type,l=e[n],h=l&&!(2&l.__u);if(l===null&&o==null||h&&o==l.key&&a==l.type)return n;if(r>(h?1:0)){for(s=n-1;s>=0;s--)if((l=e[s])&&!(2&l.__u)&&o==l.key&&a==l.type)return s;for(s=n+1;s<e.length;s++)if((l=e[s])&&!(2&l.__u)&&o==l.key&&a==l.type)return s}return-1}function Ne(t,e,n){n==null&&(n=""),e[0]=="-"?t.setProperty(e,n):t[e]=n}function se(t,e,n,r,s){var o,a;if(e=="style")if(typeof n=="string")t.style.cssText=n;else{if(typeof r=="string"&&(t.style.cssText=r=""),r)for(e in r)n&&e in n||Ne(t.style,e);if(n)for(e in n)r&&n[e]==r[e]||Ne(t.style,e,n[e])}else if(e[0]=="o"&&e[1]=="n")typeof n!="function"&&(n=null),typeof r!="function"&&(r=null),(t.__e||(t.__e={}))[e]=n,n&&r||(a=ye[e]||(ye[e]=pt(e)),(t.__a||(t.__a={}))[e]=we,o=e!=(e=e.replace(Le,"$1")),(e=e.slice(2))[0]<"a"&&(e=e.toLowerCase()),n?t.addEventListener(e,a,o):t.removeEventListener(e,a,o));else{if(s=="http://www.w3.org/2000/svg")e=e.replace(/xlink(H|:h)/,"h").replace(/sName$/,"s");else if(e!="width"&&e!="height"&&e!="href"&&e!="list"&&e!="form"&&e!="tabIndex"&&e!="download"&&e!="rowSpan"&&e!="colSpan"&&e!="role"&&e!="popover"&&e in t)try{return void(t[e]=n??"")}catch{}if(typeof n=="function")return;n==null||n===!1&&e[4]!="-"?t.removeAttribute(e):t.setAttribute(e,e=="popover"&&n==1?"":n)}}function pt(t){return function(e){var n=this.__e;if(n){if(n=n[t],e[le]==null)e[le]=we++;else if(e[le]<this.__a[t])return;return n(C.event?C.event(e):e)}}}function Ce(t,e,n,r,s,o,a,l,h,v){var p,b,g,i,c,m,d,f,_,$,k,G,re,U,T,A,P,S,D=e.type;if(e.constructor!==oe)return null;128&n.__u&&(h=32&n.__u,p=n.__c.__z)&&(e.__u|=h,b=o=[],p.nodeType==8?l=pe(p,o):o.push(p),l=o[0]||l),(p=C.__b)&&p(e);e:if(typeof D=="function"){g=a.length;try{if(f=e.props,_=(p=D.prototype)&&p.render,$=(p=D.contextType)&&r[p.__c],k=p?$?$.props.value:p.__:r,(i=n.__c)?(e.__c=i,2&i.__g&&(i.__g|=1)):(_?e.__c=i=new D(f,k):(e.__c=i=new H(f,k),i.constructor=D,i.render=ct),$&&$.sub(i),i.state||(i.state={}),i.__n=r,i.__g|=8,i.__h=[],i.__k=[]),_&&(i.__s||(i.__s=i.state),D.getDerivedStateFromProps&&(i.__s==i.state&&(i.__s=X({},i.__s)),X(i.__s,D.getDerivedStateFromProps(f,i.__s)))),c=i.props,m=i.state,i.__v=e,n.__c){if(f!==c&&_&&!D.getDerivedStateFromProps&&i.componentWillReceiveProps&&i.componentWillReceiveProps(f,k),e.__v==n.__v&&!(8&i.__g)||!(4&i.__g)&&i.shouldComponentUpdate&&i.shouldComponentUpdate(f,i.__s,k)===!1){e.__v!=n.__v&&(i.props=f,i.state=i.__s,i.__g&=-9),e.__e=n.__e,e.__k=n.__k,e.__k.some(function(M){M&&(M.__=e)}),de.push.apply(i.__h,i.__k),i.__k=[],i.__h.length&&a.push(i),l=L(n);break e}i.componentWillUpdate&&i.componentWillUpdate(f,i.__s,k),_&&i.componentDidUpdate&&i.__h.push(function(){i.componentDidUpdate(c,m,d)})}else _&&!D.getDerivedStateFromProps&&i.componentWillMount&&i.componentWillMount(),_&&i.componentDidMount&&i.__h.push(i.componentDidMount);i.context=k,i.props=f,i.__P=t,i.__g&=-5,G=C.__r,re=_?25:0;do i.__g&=-9,G&&G(e),p=i.render(i.props,i.state=i.__s,i.context);while(8&i.__g&&++re<25);_&&(de.push.apply(i.__h,i.__k),i.__k=[]),i.state=i.__s,i.getChildContext&&(r=X({},r,i.getChildContext())),_&&n.__c&&i.getSnapshotBeforeUpdate&&(d=i.getSnapshotBeforeUpdate(c,m)),U=p&&p.type===_e&&p.key==null?p.props.children:p,f.__P&&(p=l,s=(t=f.__P).namespaceURI,h=o=null,n.props&&n.props.__P!=t&&(n.__k.some(function(M){M&&Fe(M,M)}),n.__k=null),l=n.__k?L(n,0):null),l=Ie(t,$e(U)?U:[U],e,n,r,s,o,a,l,h,v),f.__P&&(e.__e=null,l=p),e.__u&=-161,b&&b.some(I),i.__h.length&&a.push(i),1&i.__g&&(i.__g&=-4)}catch(M){if(a.length=g,e.__v=null,h||o)if(M&&M.then){if(e.__u|=128|h,o){for(~(P=o.indexOf(l||void 0))||(P=o.length);(S=o[P-1])&&S.nodeType==8;)P--;for(;P<o.length;P++)if(S=o[P])if(o[P]=null,T){if(S==A)break}else{if(S.nodeType!=8)break;S.data.startsWith("$s")&&(A=pe(T=S))}}if(!T){for(;l&&l.nodeType==8&&l.nextSibling;)l=l.nextSibling;T=l}(p=pe(T=e.__c.__z||(e.__c.__z=T)))?(e.__e=T,l=p):e.__e=l,l=l&&l.nextSibling}else o&&o.some(I);else e.__e=n.__e;e.__k||(e.__k=n.__k||[]),M&&M.then||Ve(e),C.__e(M,e,n)}}else l=e.__e=ut(n.__e,e,n,r,s,o,a,h,v,t);return(p=C.diffed)&&p(e),l}function pe(t,e){if(t&&t.nodeType==8&&t.data.startsWith("$s"))for(var n=1;t=t.nextSibling;){if(t.nodeType==8){if(t.data.startsWith("$s"))n++;else if(t.data.startsWith("/$s")&&!--n)return t}e&&e.push(t)}}function Ve(t){t&&(t.__c&&(t.__c.__g|=4),t.__k&&t.__k.some(Ve))}function je(t,e,n){for(var r=0;r<n.length;)De(n[r++],n[r++],n[r++]);C.__c&&C.__c(e,t),t.some(function(s){try{t=s.__h,s.__h=[],t.some(function(o){o.call(s)})}catch(o){C.__e(o,s.__v)}})}function ut(t,e,n,r,s,o,a,l,h,v){var p,b,g,i,c,m,d,f,_=n.props||ce,$=e.props,k=e.type;if(k=="svg"?s="http://www.w3.org/2000/svg":k=="math"?s="http://www.w3.org/1998/Math/MathML":s||(s="http://www.w3.org/1999/xhtml"),o){for(p=0;p<o.length;p++)if((c=o[p])&&(k?c.localName==k:c.nodeType==3)){t=c,o[p]=null;break}}if(!t){if(f=v.ownerDocument||document,!k)return f.createTextNode($);t=f.createElementNS(s,k,$.is?$:v),l&&(C.__m&&C.__m(e,o),l=!1),o=null}if(k){if(v=k=="template"&&t.content||t,o=k=="textarea"&&$.defaultValue!=null?null:o&&ke.call(v.childNodes),!l&&o)for(_={},p=0;p<t.attributes.length;p++)_[(c=t.attributes[p]).name]=c.value;for(p in _)c=_[p],p=="dangerouslySetInnerHTML"?g=c:p=="children"||p in $||p=="value"&&"defaultValue"in $||p=="checked"&&"defaultChecked"in $||se(t,p,null,c,s);for(p in $)c=$[p],p=="children"?i=c:p=="dangerouslySetInnerHTML"?b=c:p=="value"?m=c:p=="checked"?d=c:l&&typeof c!="function"||_[p]===c||se(t,p,c,_[p],s);b?(l||g&&(b.__html==g.__html||b.__html==t.innerHTML)||(t.innerHTML=b.__html),e.__k=[]):(g&&(t.textContent=""),(k=="foreignObject"||s=="http://www.w3.org/1998/Math/MathML"&&at.test(k))&&(s="http://www.w3.org/1999/xhtml"),Ie(v,$e(i)?i:[i],e,n,r,s,o,a,o?o[0]:n.__k&&L(n,0),l,h),o&&o.some(I)),l&&k!="textarea"||(p="value",k=="progress"&&m==null?t.removeAttribute(p):m==null||m===t[p]&&(k!="progress"||m)||se(t,p,m,_[p],s),p="checked",d!=null&&d!=t[p]&&se(t,p,d,_[p],s))}else _===$||l&&t.data==$||(t.data=$);return t}function De(t,e,n,r){try{typeof t=="function"?e?e.__x=t(e)||1:r&&(r=r.__c||r.__e)&&(e=r.__x)&&(r.__x=null,typeof e=="function"?e():t(null)):t.current=e}catch(s){C.__e(s,n)}}function Fe(t,e,n){var r,s,o,a;if(C.unmount&&C.unmount(t),!(r=t.ref)||r.current&&r.current!=t.__e||De(r,null,e,t),r=t.__c){if(r.componentWillUnmount)try{r.componentWillUnmount()}catch(l){C.__e(l,e)}r.__P=r.__n=null}if(r=t.__k)for(a=0;a<r.length;a++)r[a]&&Fe(r[a],e,typeof t.type!="function"||n&&!t.props.__P);!n&&(r=t.__c)&&(r=r.__z)&&(s=pe(r,o=[]))&&(r==t.__e&&o.some(I),I(s),I(r)),n||I(t.__e),t.__e=t.__c=t.__=null}function ct(t,e,n){return this.constructor(t,n)}function Oe(t,e){var n,r,s,o;C.__&&C.__(t,e),e.nodeType==9&&(e=e.documentElement),r=(n=t&&32&t.__u)?null:e.__k,e.__k=ne(_e,{children:[t]}),s=[],o=[],Ce(e,e.__k,r||ce,ce,e.namespaceURI,r?null:e.firstChild?ke.call(e.childNodes):null,s,r?r.__e:e.firstChild,n,o),je(s,e.__k,o),e.__k.props.children=null}C={__e:function(t,e,n,r){for(var s,o,a;e=e.__;)if((s=e.__c)&&!(1&s.__g)){s.__g|=4;try{if((a=(o=s.constructor)&&o.getDerivedStateFromError)&&s.setState(o.getDerivedStateFromError(t)),s.componentDidCatch&&(s.componentDidCatch(t,r||{}),a=1),a&&8&s.__g)return void(s.__g|=2)}catch(l){t=l}}throw ue=0,t}},Ye=0,ot=function(t){return t!=null&&t.constructor===oe},H.prototype.setState=function(t,e){var n=this.__s;n&&n!=this.state||(n=this.__s=X({},this.state)),typeof t=="function"&&(t=t(X({},n),this.props)),t&&(X(n,t),this.__v&&(e&&this.__k.push(e),Ae(this)))},H.prototype.forceUpdate=function(t){this.__v&&(this.__g|=4,t&&this.__h.push(t),Ae(this))},H.prototype.render=_e,z=[],ue=0,ze=function(t,e){return t.__v.__b-e.__v.__b},le=Symbol(),Le=/(PointerCapture)$|Capture$/i,we=0,ye={},rt=0;var Ge=function(t,e,n,r){var s;e[0]=0;for(var o=1;o<e.length;o++){var a=e[o++],l=e[o]?(e[0]|=a?1:2,n[e[o++]]):e[++o];a===3?r[0]=l:a===4?r[1]=Object.assign(r[1]||{},l):a===5?(r[1]=r[1]||{})[e[++o]]=l:a===6?r[1][e[++o]]+=l+"":a?(s=t.apply(l,Ge(t,l,n,["",null])),r.push(s),l[0]?e[0]|=2:(e[o-2]=0,e[o]=s)):r.push(l)}return r},He=new Map;function qe(t){var e=He.get(this);return e||(e=new Map,He.set(this,e)),(e=Ge(this,e.get(t)||(e.set(t,e=(function(n){for(var r,s,o=1,a="",l="",h=[0],v=function(g){o===1&&(g||(a=a.replace(/^\s*\n\s*|\s*\n\s*$/g,"")))?h.push(0,g,a):o===3&&(g||a)?(h.push(3,g,a),o=2):o===2&&a==="..."&&g?h.push(4,g,0):o===2&&a&&!g?h.push(5,0,!0,a):o>=5&&((a||!g&&o===5)&&(h.push(o,0,a,s),o=6),g&&(h.push(o,g,0,s),o=6)),a=""},p=0;p<n.length;p++){p&&(o===1&&v(),v(p));for(var b=0;b<n[p].length;b++)r=n[p][b],o===1?r==="<"?(v(),h=[h],o=3):a+=r:o===4?a==="--"&&r===">"?(o=1,a=""):a=r+a[0]:l?r===l?l="":a+=r:r==='"'||r==="'"?l=r:r===">"?(v(),o=1):o&&(r==="="?(o=5,s=a,a=""):r==="/"&&(o<5||n[p][b+1]===">")?(v(),o===3&&(h=h[0]),o=h,(h=h[0]).push(2,0,o),o=0):r===" "||r==="	"||r===`
-`||r==="\r"?(v(),o=2):a+=r),o===3&&a==="!--"&&(o=4,h=h[0])}return v(),h})(t)),e),arguments,[])).length>1?e:e[0]}var unsaved="Not saved yet. Save it, or go back again to discard it",wipe="This deletes the text too. Clear again to confirm",E=qe.bind(Ue),Be=class extends H{constructor(e){super(e);var n={};try{n=JSON.parse(window.localStorage.getItem("memory-building-v1")||"{}")||{}}catch{n={}}Object.keys(n).forEach(function(s){var o=s.split("-").length;if(o===2||o===3){var a="0-"+s+(o===2?"-0":"");n[a]=Object.assign({},n[s],n[a]||{}),delete n[s]}});var r=!1;try{r=window.localStorage.getItem("memory-building-muted")==="1"}catch{}var c={b:[],d:[]};try{var t=JSON.parse(window.localStorage.getItem("memory-building-custom")||"{}")||{};["b","d"].forEach(function(s){Array.isArray(t[s])&&(c[s]=t[s].map(String))})}catch{}var k={};try{k=JSON.parse(window.localStorage.getItem("memory-building-place")||"{}")||{}}catch{}var v=function(s,o){return Number.isInteger(k[s])&&k[s]>=0&&k[s]<o?k[s]:0},y=null;try{y=window.localStorage.getItem("memory-building-dirty")}catch{}y=y===null?Object.keys(n).some(function(s){return Object.keys(n[s]||{}).length})?1:0:+y||0;var X={},x=!0;["meta","routes"].forEach(function(s){X[s]={};try{var o=JSON.parse(window.localStorage.getItem("memory-building-"+s)||"{}");o&&typeof o=="object"&&(X[s]=o)}catch{x=!1}});this.metaOk=x,this.ph={},this.state={meta:X.meta,routes:X.routes,rc:null,rt:null,route:null,sure:!1,custom:c,page:null,edit:null,q:"",list:"",mv:null,err:"",dirty:y,muted:r,rx:v("dm",10+c.d.length)*50,ry:v("lv",10)*50,rm:v("rm",10),bd:v("bd",6+c.b.length),yaw:0,pitch:0,data:n,sel:null,doc:null,draft:""},this.drag=null,this.last=0}audio(){try{if(!this.ac){var e=window.AudioContext||window.webkitAudioContext;if(!e)return null;this.ac=new e}return this.ac.state==="suspended"&&this.ac.resume(),this.ac}catch{return null}}sfx(e,n){if(!this.state.muted){var r=this.audio();if(r)try{var s=r.currentTime,o=r.createGain();o.gain.value=.22,o.connect(r.destination);var a=function(v,p,b,g,i,c){var m=r.createOscillator(),d=r.createGain(),f=s+(c||0);m.type=v,m.frequency.setValueAtTime(p,f),b&&m.frequency.exponentialRampToValueAtTime(b,f+g),d.gain.setValueAtTime(1e-4,f),d.gain.exponentialRampToValueAtTime(i,f+.006),d.gain.exponentialRampToValueAtTime(1e-4,f+g),m.connect(d),d.connect(o),m.start(f),m.stop(f+g+.03)},l=function(v,p,b,g){for(var i=Math.floor(r.sampleRate*v),c=r.createBuffer(1,i,r.sampleRate),m=c.getChannelData(0),d=0;d<i;d++)m[d]=Math.random()*2-1;var f=r.createBufferSource(),_=r.createBiquadFilter(),$=r.createGain();f.buffer=c,_.type="bandpass",_.Q.value=1.2,_.frequency.setValueAtTime(p,s),_.frequency.exponentialRampToValueAtTime(b,s+v),$.gain.setValueAtTime(1e-4,s),$.gain.exponentialRampToValueAtTime(g,s+v*.35),$.gain.exponentialRampToValueAtTime(1e-4,s+v),f.connect(_),_.connect($),$.connect(o),f.start(s),f.stop(s+v+.02)};if(e==="tick"){var h=700+(n||0)*90;a("square",h,h*.6,.035,.35),a("sine",h/2,null,.06,.25,.004)}else e==="room"?(a("sine",420,300,.14,.5),a("triangle",840,600,.08,.2)):e==="whoosh"?(l(.38,300,2600,.7),a("sine",220,440,.3,.25)):e==="pop"?a("sine",520,980,.09,.5):e==="chime"?(a("sine",659.25,null,.45,.4),a("sine",987.77,null,.6,.3,.09),a("triangle",1318.5,null,.35,.08,.09)):e==="clear"&&a("triangle",520,240,.16,.4)}catch{}}}store(e){var n=window.localStorage,r=[];try{Object.keys(e).forEach(function(s){var o=n.getItem(s);n.setItem(s,e[s]),r.push([s,o])})}catch{return r.reverse().forEach(function(s){try{s[1]===null?n.removeItem(s[0]):n.setItem(s[0],s[1])}catch{}}),!1}return!0}save(e){var n={},r=this.state.dirty||Date.now();return e.data&&(n["memory-building-v1"]=JSON.stringify(e.data)),e.custom&&(n["memory-building-custom"]=JSON.stringify(e.custom)),e.meta&&(n["memory-building-meta"]=JSON.stringify(e.meta)),e.routes&&(n["memory-building-routes"]=JSON.stringify(e.routes)),n["memory-building-dirty"]=String(r),this.store(n)?(sync.seen=sync.raw(),this.setState(Object.assign({dirty:r},e)),sync.busy||sync.later(this),!0):!1}photos(e,n){var r=this;return(this.db||(this.db=new Promise(function(s,o){var a=indexedDB.open("memory-building",1);a.onupgradeneeded=function(){a.result.createObjectStore("photos")},a.onsuccess=function(){s(a.result)},a.onerror=function(){o(a.error)}}).catch(function(s){r.db=null;throw s}))).then(function(s){return new Promise(function(o,a){var l=s.transaction("photos",e);n(l.objectStore("photos")),l.oncomplete=o,l.onerror=l.onabort=function(){a(l.error)}})})}dirty(){var e=this.state,n=e.sel;return!!n&&(e.draft.trim()!==((e.data[n.key]||{})[n.id]||"")||e.doc!==null&&e.doc!==(((e.meta[n.key]||{})[n.id]||{}).n||""))}/* true: unsaved text, stay here */stay(){return!!this.vals.editing&&this.dirty()&&(this.setState({err:unsaved}),!0)}spot(e){var n,r=this.vals;if(this.stay())return;r.cubeFaces.forEach(function(s){s.items.forEach(function(o){o.id===e&&(n=o)})}),n&&(this.moved=0,r.face(e),n.pick())}back(){var e=this.vals,n=this.state;n.page?e.closePage():e.recall?e.recall.done?e.recall.close():e.recall.stop():e.editing?this.dirty()&&n.err!==unsaved?this.setState({err:unsaved}):(e.onClose(),this.setState({err:""})):e.moving?e.cancelMove():e.picking&&e.donePicking()}/* Android's Back closes what is open instead of the app */watch(){if(window.CloseWatcher){var e=this,n=this.cw,r=!!this.state.page||!this.vals.idle;r&&!n?(n=this.cw=new CloseWatcher,n.onclose=function(){e.cw===n&&(e.cw=null,e.back(),e.setState({}))}):!r&&n&&(this.cw=null,n.destroy())}}key(e){var n=this,r=this.vals,s=this.state,o=e.target,a=e.key,l=/^(INPUT|TEXTAREA)$/.test(o.tagName),c,t;if(e.isComposing||e.defaultPrevented||e.metaKey||e.altKey||e.ctrlKey&&a!=="Enter")return;/* Georgian and other non-Latin layouts: go by the key's position */if(a.length===1&&a>"~")c=/^Key(.)$/.exec(e.code),a=c?e.shiftKey?c[1]:c[1].toLowerCase():e.code==="Slash"?e.shiftKey?"?":"/":a;var go=function(i){return e.preventDefault(),n.audio(),i&&i(),!0},focus=function(i){n.setState({},function(){var m=document.querySelector(i);m&&(m.focus(),m.setSelectionRange(m.value.length,m.value.length))})};if(l){a==="Escape"?go(function(){s.page?r.closePage():o.blur()}):e.ctrlKey&&a==="Enter"&&(r.editing&&!s.page?go(r.onSave):s.page==="fill"&&go(r.fill.go));return}if(e.ctrlKey||(a==="Enter"||a===" ")&&o.closest&&o.closest("button")||e.repeat&&!/^[hjkl]$/.test(a))return;if(/^(Shift|CapsLock)$/.test(a))return;var chord=this.chord||"",quit=a==="Escape"||a==="q";this.chord="";if(s.page){if(quit)go(function(){n.back()});else if(a==="j"||a==="k")go(function(){var i=[].slice.call(document.querySelectorAll(".page .hit, .page .route")),m=i[Math.max(0,Math.min(i.length-1,i.indexOf(document.activeElement)+(a==="j"?1:-1)))];m&&m.focus()});else if(s.page==="recall")a==="r"?go(r.recallPage.startRoom):a==="d"&&go(r.recallPage.startDue);return}if(r.recall){quit?go(function(){n.back()}):r.recall.done?a==="Enter"&&go(r.recall.close):r.recall.shown?a==="y"?go(r.recall.got):a==="n"&&go(r.recall.missed):(a===" "||a==="Enter")&&go(r.recall.reveal);return}var spot=function(i){n.spot(i)};if(r.editing){var id=s.sel.id,move=function(i){go(function(){spot(i)})};if(quit)go(function(){n.back()});else if(a==="Enter")go(r.onSave);else if(a==="i")go(function(){n.setState({err:""}),focus("#locus-input")});else if(a==="t")go(function(){n.setState({err:""}),focus("#locus-note")});else if(a==="m")r.canMove&&go(r.onMove);else if(a==="d")chord==="d"?go(r.onClear):go(function(){n.chord="d"});else if(/^[hjkl]$/.test(a)){t=id[1]-1;var x=t%3+(a==="l")-(a==="h"),y=(t-t%3)/3+(a==="j")-(a==="k");go(),x>=0&&x<3&&y>=0&&y<3&&move(id[0]+(y*3+x+1))}else if(/^[FBLRUD]$/.test(a))go(function(){n.chord=a});else if(/^[FBLRUD]$/.test(chord)&&/^[1-9]$/.test(a))move(chord+a);return}if(/^[hjkl]$/.test(a))go(function(){r.nudge(a==="h"||a==="l"?"rx":"ry",a==="l"||a==="k"?50:-50)});else if(/^[FBLRUD]$/.test(a))go(function(){n.chord=a,r.face(a)});else if(/^[FBLRUD]$/.test(chord)&&/^[1-9]$/.test(a))go(function(){spot(chord+a)});else if(/^[0-9]$/.test(a))go(r.roomBtns[a].go);else if(a==="b"||a==="w")go(r.nextDoor[a==="w"?1:0].go);else if(a==="G")go(function(){n.setState({ry:0})});else if(a==="g")chord==="g"?go(function(){n.setState({ry:450})}):go(function(){n.chord="g"});else if(a==="Escape")r.idle||go(function(){n.back()});else if(r.idle)a==="/"?go(function(){r.openSearch(),focus(".page input")}):a==="p"?go(function(){r.openFill(),focus(".page textarea")}):a==="r"?go(r.openRecall):a===","?go(r.openSettings):a==="?"?go(r.openKeys):a==="o"&&go(function(){var i;r.cubeFaces.forEach(function(m){m.items.forEach(function(d){i=i||!d.filled&&d.id})}),i?(spot(i),focus("#locus-input")):n.sfx("clear")})}componentDidMount(){var e=this,n,r;/* a phone can close a hidden app at any time */document.addEventListener("visibilitychange",function(){document.hidden&&e.vals.keep()});document.addEventListener("keydown",function(s){e.key(s)});/* shortcut: every photo is held in memory, load per room if people keep more than about 1000 */this.photos("readonly",function(s){n=s.getAllKeys(),r=s.getAll()}).then(function(){var s={},o=[];Object.values(e.state.meta).forEach(function(a){Object.values(a||{}).forEach(function(l){l&&l.p&&(s[l.p]=1)})}),n.result.forEach(function(a,l){s[a]||!e.metaOk?e.ph[a]=e.ph[a]||r.result[l]:o.push(a)}),e.setState({}),o.length&&e.photos("readwrite",function(a){o.forEach(function(l){a.delete(l)})}).catch(function(){})}).catch(function(){}).then(function(){sync.start(e)})}componentDidUpdate(){this.watch();var e=JSON.stringify(this.lastRoom);e!==this.place&&(this.place=e,this.store({"memory-building-place":e}))}note(e){var n=this;clearTimeout(this.noteT),this.setState({note:e}),this.noteT=setTimeout(function(){n.setState({note:""})},4e3)}renderVals(){var e=this,n=50,r=9*n,s=[["Heard Node","You have just heard the term.","Capture it in Buffer. No fixed place yet."],["Tagged Node","You can label it roughly and place it near a subject.","Give it a home palace, one fixed place and an identity cue."],["Defined Node","You know what it is.","Build a proper NEDF card, SPEAR scene or simple route."],["Functional Node","You know what it does and why it exists.","Put its purpose into the scene."],["Linked Node","You can connect it to nearby concepts.","Link it to neighbours, contrasts and prerequisites."],["Working Node","You can use it and recognise it in context.","Test retrieval in real use, under normal pressure."],["Structural Node","It organises a cluster of related ideas.","Compress it into the pattern its room is built around."],["Bridge Node","It connects several clusters or subjects.","Link it into another palace, across layers."],["Foundation Node","Many important items depend on it.","Keep its place and mapping stable while other rooms rely on it."],["Universal Node","A master principle under a large part of the system.","Teach from it, generate from it, improvise from it."]],o=[["Core","Foundations and truths that do not change","#AD6C12"],["Strategic","Transferable models, long-range planning","#2E63B5"],["Tactical","Procedures, tools, things you execute","#B04A2A"],["Reflective","Lessons, ethics, changes to who you are. A timeline or biography palace","#7A4DB3"],["Meta","How you learn; the rules of your own system","#17786F"],["Buffer","Temporary notes, experiments, overflow","#5F6A8C"]],a=["Career / Mission","Wealth / Money","Physical Health","Mental Wellbeing","Romance / Partner","Family / Friends","Fun / Leisure","Spirituality","Environment","Personal Growth / Learning"],nb=o.length,nd=a.length,cu=this.state.custom,baseB=o.map(function(u){return u[0]}),baseD=a,same=function(u){return function(x){return x.toLowerCase()===u.toLowerCase()}},bad="Not saved: phone storage is full or blocked",l=function(u){return u*36+Math.floor(u/10)*13},v=function(u,x){var w={};w[u]=Math.max(0,Math.min(u==="rx"?(a.length-1)*n:r,e.state[u]+x)),e.setState(w)},c=(o=o.concat(cu.b.map(function(u,x){return[u,"","hsl("+(325+x*137)%360+", 45%, 42%)"]})),a=a.concat(cu.d),Math.round(this.state.ry/n)),m=Math.round(this.state.rx/n),d=this.state.rm||0,f=this.state.bd||0,_=this.lastRoom;if(_&&(_.lv!==c||_.dm!==m||_.rm!==d||_.bd!==f)){var $=f!==_.bd?"fromNear":c>_.lv?"fromUp":c<_.lv?"fromDown":m>_.dm?"fromRight":m<_.dm?"fromLeft":d>_.rm?"fromDeep":"fromNear";this.flip=this.flip?0:1,this.animClass=$+this.flip;var k=this,G=f!==_.bd?"whoosh":d!==_.rm?"room":"tick",re=c;setTimeout(function(){k.sfx(G,re)},0)}this.lastRoom={lv:c,dm:m,rm:d,bd:f};var meta=this.state.meta,rts=this.state.routes,rc=this.state.rc,cur=rc&&rc.list[rc.i]||null,rt=this.state.rt,today=Math.floor((Date.now()-new Date().getTimezoneOffset()*6e4)/864e5),lamp="#FFE29A",cold="#8CF0FF",info=function(u,x){return(e.state.meta[u]||{})[x]||{}},byId=function(u,x){return"FBLRUD".indexOf(u[0])-"FBLRUD".indexOf(x[0])||u[1]-x[1]},where=function(u){return u=u.split("-"),[o[u[0]][0],"L"+u[1],a[u[2]],"R"+u[3]].join(", ")},all=[],due=[],dueIn={};Object.keys(this.state.data||{}).forEach(function(u){var x=u.split("-");o[x[0]]&&a[x[2]]&&Object.keys(e.state.data[u]).sort(byId).forEach(function(w){var F={key:u,id:w};all.push(F),info(u,w).d<=today&&(due.push(F),dueIn[u]=1)})});var stops=function(u){return all.filter(function(x){return(info(x.key,x.id).r||{})[u]!==void 0}).sort(function(x,w){return info(x.key,x.id).r[u]-info(w.key,w.id).r[u]})},edit=function(u,x,w,F){var y=Object.assign({},u),K=Object.assign({},(y[x]||{})[w]);return F(K),y[x]=Object.assign({},y[x]),Object.keys(K).length?y[x][w]=K:delete y[x][w],y},withStops=function(u,x){var w=e.state.meta,F=function(y,K){w=edit(w,y.key,y.id,function(Y){Y.r=Object.assign({},Y.r),K<0?delete Y.r[u]:Y.r[u]=K,Object.keys(Y.r).length||delete Y.r})};return stops(u).forEach(function(y){F(y,-1)}),x.forEach(F),w},swap=function(u,x,w,F,y){var K=Object.assign({},u),Y=K[x]=Object.assign({},K[x]),Z=K[F]=F===x?Y:Object.assign({},K[F]),J=Y[w],W=Z[y];return W?Y[w]=W:delete Y[w],J?Z[y]=J:delete Z[y],K},goTo=function(u,x){var w=u.key.split("-");e.setState(Object.assign({bd:+w[0],ry:w[1]*n,rx:w[2]*n,rm:+w[3]},turn(u.id),x))},start=function(u,x){u.length&&(e.sfx("pop"),goTo(u[0],{page:null,sel:null,doc:null,err:"",rc:{title:x,list:u,i:0,shown:!1,ok:0,miss:[],up:[]}}))},reveal=function(){cur&&!rc.shown&&(e.sfx("pop"),e.setState({rc:Object.assign({},rc,{shown:!0})}))},grade=function(u){if(cur&&rc.shown){var x=Object.assign({},rc,{i:rc.i+1,shown:!1}),w=e.state.meta,F=info(cur.key,cur.id),y=F.d===void 0||F.d<=today,K=u?(F.s||0)+1:0;if(!u||y)w=edit(w,cur.key,cur.id,function(Y){Y.s=K,Y.d=today+(u?[1,3,7,21][Math.min(K,4)-1]:1)});if(w!==e.state.meta&&!e.save({meta:w})){e.sfx("clear"),e.setState({err:bad});return}u?(x.ok++,y&&K%3===0&&+cur.key.split("-")[1]<9&&(x.up=x.up.concat(cur))):x.miss=x.miss.concat(cur),e.sfx(u?"chime":"clear"),x.list[x.i]?goTo(x.list[x.i],{rc:x,err:""}):e.setState({rc:x,err:""})}};for(var U=this.state.data||{},T=function(u){return u=f+"-"+u,U[u]&&Object.keys(U[u]).length>0},A=l(m),P=[],S=9;S>=0;S--)for(var D=0;D<a.length;D++){for(var M=S===c&&D===m,Ke=T(S+"-"+D+"-"+d),fe=!1,he=0;he<10&&!fe;he++)fe=T(S+"-"+D+"-"+he);for(var du=0,dk=f+"-"+S+"-"+D+"-",di=0;di<10;di++)dueIn[dk+di]&&(du=du||1,di===d&&(du=2));P.push({bg:du?du>1?cold:"rgba(140,240,255,0.7)":Ke?lamp:fe?"rgba(255,226,154,0.5)":"rgba(28,22,58,0.72)",ring:M?"0 0 0 8px #EEF0FA":"none",aria:"Go to level "+S+", "+a[D]+", room "+d+(du?", due today":"")+(M?" (current room)":""),go:(function(u,x){return function(){e.setState({ry:u*n,rx:x*n})}})(S,D)})}for(var Me=[],R=0;R<10;R++){var ae=R===d,ge=T(c+"-"+m+"-"+R),gd=dueIn[f+"-"+c+"-"+m+"-"+R];Me.push({n:R,aria:"Room "+R+(ge?", has loci":"")+(gd?", due today":""),pressed:ae?"true":"false",bg:ae?"#EEF0FA":"transparent",fg:ae?"#171C3D":gd?cold:ge?lamp:"#7C86B8",go:(function(u){return function(){e.stay()||e.setState({rm:u})}})(R)})}var q=f+"-"+c+"-"+m+"-"+d,Ze=this.state.data&&this.state.data[q]||{},N=this.state.sel&&this.state.sel.key===q?this.state.sel.id:null,doc=this.state.doc!==null?this.state.doc:N&&info(q,N).n||"",Ee=function(u,x){var w=Object.assign({},e.state.data),F=Object.assign({},w[q]||{});x?F[u]=x:delete F[u],w[q]=F;/* shortcut: texts share localStorage (about 5 million characters, and sync keeps a second copy). Move them to IndexedDB when that fills up */return e.save(x?doc===(info(q,u).n||"")?{data:w}:{data:w,meta:edit(e.state.meta,q,u,function(y){doc.trim()?y.n=doc:delete y.n})}:{data:w,meta:edit(e.state.meta,q,u,function(y){Object.keys(y).forEach(function(K){delete y[K]})})})},turn=function(u){return{yaw:{B:180,L:-90,R:90}[u[0]]||0,pitch:{U:85,D:-85}[u[0]]||0}},mapAt=function(u){var x=e.grid.getBoundingClientRect(),w=function(F,y){return Math.max(0,Math.min(y-1,Math.floor(F*y)))},F={};e.drag!=="dm"&&(F.ry=(9-w((u.clientY-x.top)/x.height,10))*n),e.drag!=="lv"&&(F.rx=w((u.clientX-x.left)/x.width,a.length)*n),Object.keys(F).some(function(y){return F[y]!==e.state[y]})&&e.setState(F)},mv=this.state.mv,moveTo=function(u){var y=U[mv.key][mv.id],K=Ze[u];if(mv.key===q&&u===mv.id){e.setState({mv:null,sel:{key:q,id:u},doc:null,draft:y,err:""});return}if(!e.save({data:swap(U,mv.key,mv.id,q,u),meta:swap(meta,mv.key,mv.id,q,u)})){e.sfx("clear"),e.setState({err:bad});return}e.sfx("chime"),e.setState({mv:null,sel:{key:q,id:u},doc:null,draft:y,err:""}),e.note(K?"Swapped with "+K:"Moved here")},rtStops=rt?stops(rt):[],tapStop=function(u){var x=rtStops.filter(function(w){return w.key!==q||w.id!==u}),w=x.length<rtStops.length;if(!Ze[u])e.sfx("clear"),e.setState({err:u+" is empty. Tap a spot that holds something."});else if(e.save({meta:withStops(rt,w?x:x.concat({key:q,id:u}))}))e.sfx(w?"clear":"pop"),e.setState({err:""});else e.sfx("clear"),e.setState({err:bad})},hidden={},j=555,Qe=[["F","translateZ(-"+j+"px)","#C4F2DA","#0A2E20","#1C7A5B","#C4F2DA","Front wall"],["B","rotateY(180deg) translateZ(-"+j+"px)","#CFE2FF","#0B1E3D","#2B5DAB","#CFE2FF","Back wall"],["L","rotateY(90deg) translateZ(-"+j+"px)","#FFDCC2","#3A1804","#B85623","#FFDCC2","Left wall"],["R","rotateY(-90deg) translateZ(-"+j+"px)","#FFD2DE","#3D0A1A","#B23A60","#FFD2DE","Right wall"],["U","rotateX(-90deg) translateZ(-"+j+"px)","#FFFFFF","#1F1A2E","#77719C","#FFFFFF","Ceiling"],["D","rotateX(90deg) translateZ(-"+j+"px)","#FFEFA8","#2E2606","#A67A08","#FFEFA8","Floor"]],wl=function(u){return Qe.find(function(x){return x[0]===u[0]})},fs=function(u){var w=/[^\0-\u024f]/.test(u)?1.35:1,y=u.length*w;return Math.max(40,Math.min(y<13?72:y<20?66:54,Math.floor(520/w/Math.max.apply(null,u.split(/\s+/).map(function(x){return x.length})))))},cf=function(u){return"scale(4.54) perspective(760px) rotateX("+e.state.pitch.toFixed(1)+"deg) rotateY("+e.state.yaw.toFixed(1)+"deg) "+u[1]},ve=0,emo=/^((?:\p{RI}{2}|\p{Extended_Pictographic}(?:\uFE0F|\p{EMod})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{EMod})?)*))\s*/u,et=(cur&&(Object.keys(Ze).forEach(function(u){hidden[u]=1}),rc.list.forEach(function(u,x){u.key===q&&(x<rc.i||x===rc.i&&rc.shown)&&delete hidden[u.id]})),Qe).map(function(u){for(var x=[],w=1;w<=9;w++){var F=u[0]+w,y=Ze[F]||"",hd=hidden[F],pic=!hd&&y&&e.ph[info(q,F).p]||null,em=!hd&&!pic&&emo.exec(y),tx=em?y.slice(em[0].length):y,sz=pic?46:em?Math.min(66,fs(tx)):fs(tx),st=rtStops.findIndex(function(z){return z.key===q&&z.id===F})+1;y&&ve++,x.push({id:F,aria:"Locus "+F+(hd?", hidden":y?": "+y:", empty")+(st?", stop "+st:""),text:hd?"":tx,big:hd||!y,pic:pic,emoji:em?em[1]:"",stop:st||"",edge:u[2],ink:u[3],size:sz,filled:!!y,lines:pic?2:Math.floor((em?160:244)/(sz*1.12)),bg:y?u[2]:"rgba(18,21,51,0.28)",fg:y?u[3]:u[5],ring:N===F||st||cur&&cur.key===q&&cur.id===F||mv&&mv.key===q&&mv.id===F?"0 0 0 14px #EEF0FA":"none",pick:(function(K,me){return function(){e.moved>8||(rc?cur&&cur.key===q&&cur.id===K&&reveal():rt?tapStop(K):mv?moveTo(K):e.stay()||(e.sfx("pop"),e.setState({sel:{key:q,id:K},doc:null,draft:me,err:""})))}})(F,y)})}return{tf:cf(u),bg:u[4],items:x}});return{levelIdx:c,levelName:s[c][0],levelMeaning:s[c][1],levelEarn:s[c][2],domainIdx:m,domainName:a[m],cells:P,cubeFaces:et,roomBtns:Me,floors:[9,8,7,6,5,4,3,2,1,0].map(function(u){return{n:u,on:u===c?"color: #FFFFFF; font-size: 76px":""}}),columns:a.map(function(u,x){return{n:x,on:x===m?"color: #FFFFFF; font-size: 1.6em":""}}),gap:Math.min(20,200/a.length),colSize:Math.min(46,500/a.length),gridRef:function(u){e.grid=u},mapDown:function(u){var x=e.grid.getBoundingClientRect();e.drag=u.clientX<x.left?"lv":u.clientY>x.bottom?"dm":"map",u.currentTarget.setPointerCapture(u.pointerId),mapAt(u)},mapMove:function(u){/^(lv|dm|map)$/.test(e.drag)&&mapAt(u)},mapUp:function(){e.drag=null},keyMap:function(u){var x={ArrowUp:["ry",n],ArrowDown:["ry",-n],ArrowRight:["rx",n],ArrowLeft:["rx",-n]}[u.key];x&&(u.preventDefault(),v(x[0],x[1]))},nextDoor:[["left",-1],["right",1]].map(function(u){var x=(f+u[1]+o.length)%o.length;return{side:u[0],name:o[x][0],color:o[x][2],height:800+x*97%230,go:function(){e.walk=u[0]==="left"?"fromLeft0":"fromRight0",e.setState({bd:x})}}}),walk:this.walk||"",walked:function(){e.walk=""},buildingIdx:f,buildingName:o[f][0],buildingColor:o[f][2],signSize:Math.min(190,Math.round(1500/o[f][0].length)),wall:N?{name:wl(N)[6],tile:wl(N)[2],ink:wl(N)[3]}:null,filledCount:ve,editing:!!N,notEditing:!N&&!rc,idle:!N&&!mv&&!rc&&!rt,dueCount:due.length,photo:N&&e.ph[info(q,N).p]||null,photoRef:function(u){e.photoInput=u},onPhoto:function(){var u=e.state.draft.trim();if(!u){e.sfx("clear"),e.setState({err:"Write a few words first"});return}if(e.dirty()&&!Ee(N,u)){e.sfx("clear"),e.setState({err:bad});return}e.photoFor={key:q,id:N},e.photoInput.click()},onPhotoFile:function(u){var x=u.target.files&&u.target.files[0],w=e.photoFor,F=Date.now().toString(36);if(u.target.value="",!!x&&w)createImageBitmap(x).then(function(y){var K=Math.min(1,480/Math.max(y.width,y.height)),Y=document.createElement("canvas");Y.width=Math.max(1,Math.round(y.width*K)),Y.height=Math.max(1,Math.round(y.height*K));var Z=Y.getContext("2d");Z.fillStyle="#FFFFFF",Z.fillRect(0,0,Y.width,Y.height),Z.drawImage(y,0,0,Y.width,Y.height);var J=Y.toDataURL("image/jpeg",.8);return e.photos("readwrite",function(W){W.put(J,F)}).then(function(){e.ph[F]=J;if(!(e.state.data[w.key]||{})[w.id])return;if(!e.save({meta:edit(e.state.meta,w.key,w.id,function(W){W.p=F})}))throw 0;e.sfx("chime"),e.setState({err:""}),navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(function(){})},function(){throw 0})}).catch(function(y){e.sfx("clear"),e.setState({err:y===0?bad:"Can't read that picture"})})},dropPhoto:function(){var u=e.save({meta:edit(meta,q,N,function(x){delete x.p})});e.sfx("clear"),e.setState({err:u?"":bad})},moving:mv?U[mv.key][mv.id]:"",cancelMove:function(){e.setState({mv:null,err:""})},canMove:!!Ze[N],onMove:function(){var u=e.state.draft.trim();if(e.dirty()&&!Ee(N,u||Ze[N])){e.sfx("clear"),e.setState({err:bad});return}e.sfx("pop"),e.setState({mv:{key:q,id:N},sel:null,doc:null,err:""})},recall:rc&&(function(){var u=cur&&wl(cur.id),x=cur?U[cur.key][cur.id]:"";return{title:rc.title,step:cur?rc.i+1+" of "+rc.list.length:"",id:cur?cur.id:"",wall:u?u[6]:"",tile:u?u[2]:"",ink:u?u[3]:"",place:o[f][0]+", room "+d,shown:rc.shown,text:rc.shown?x:"",size:x.length<40?92:x.length<120?68:54,pic:rc.shown&&cur&&e.ph[info(cur.key,cur.id).p]||null,reveal:reveal,got:function(){grade(!0)},missed:function(){grade(!1)},stop:function(){e.setState({err:"",rc:rc.i?Object.assign({},rc,{list:rc.list.slice(0,rc.i),shown:!1}):null})},done:!cur,score:rc.ok+" of "+rc.list.length+" recalled",missCount:rc.miss.length,again:function(){start(rc.miss,"Missed loci")},close:function(){e.setState({rc:null,err:""})},ups:cur?[]:rc.up.map(function(w){var F=w.key.split("-"),y=+F[1]+1,K=F[0]+"-"+y+"-"+F[2]+"-"+F[3],Y=U[K]||{},Z=[w.id].concat(Qe.flatMap(function(J){return[1,2,3,4,5,6,7,8,9].map(function(W){return J[0]+W})})).find(function(J){return!Y[J]});return{id:w.id,bg:wl(w.id)[4],fg:wl(w.id)[5],text:U[w.key][w.id],to:y+" "+s[y][0],means:Z?s[y][1]:"That room is full",full:!Z,go:function(){if(!e.save({data:swap(U,w.key,w.id,K,Z),meta:swap(meta,w.key,w.id,K,Z)})){e.sfx("clear"),e.setState({err:bad});return}e.sfx("whoosh"),e.setState({err:"",rc:Object.assign({},rc,{up:rc.up.filter(function(J){return J!==w})})}),e.note("Moved up to "+y+" "+s[y][0]+", "+Z)}}})}})(),recallPage:this.state.page==="recall"&&(function(){var u=Object.keys(Ze).sort(byId).map(function(y){return{key:q,id:y}}),x=e.state.route,w=x&&rts[x]!==void 0?stops(x):null,F=function(y,K){e.save(Object.assign({meta:withStops(x,y)},K))?e.sfx("pop"):(e.sfx("clear"),e.note(bad))};return{room:u.length,startRoom:function(){start(u,"This room")},startDue:function(){start(due,"Due today")},routes:Object.keys(rts).map(function(y){return{name:rts[y],n:stops(y).length,on:y===x,go:function(){e.setState({route:y,sure:!1})}}}),add:function(y){y.preventDefault();var K=y.target.elements[0],Y=K.value.trim(),Z={},J=Date.now().toString(36);if(Y){if(Object.keys(rts).some(function(W){return same(Y)(rts[W])})){e.sfx("clear"),e.note(Y+" already exists");return}Z[J]=Y;if(!e.save({routes:Object.assign({},rts,Z)})){e.sfx("clear"),e.note(bad);return}K.value="",e.sfx("chime"),e.setState({route:J,sure:!1})}},route:w&&{name:rts[x],empty:!w.length,walk:function(){start(w,rts[x])},pick:function(){e.sfx("pop"),e.setState({page:null,sel:null,doc:null,rt:x,err:""})},sure:e.state.sure,remove:function(){if(!e.state.sure){e.setState({sure:!0});return}var y=Object.assign({},rts);delete y[x],F([],{routes:y}),e.setState({sure:!1})},stops:w.map(function(y,K){return{n:K+1,id:y.id,bg:wl(y.id)[4],fg:wl(y.id)[5],text:U[y.key][y.id],where:where(y.key),first:!K,up:function(){var Y=w.slice();Y.splice(K-1,0,Y.splice(K,1)[0]),F(Y)},drop:function(){F(w.filter(function(Y){return Y!==y}))}}})}}})(),swipeDown:function(u){e.sw=e.sw||u.pointerType==="mouse"||!u.isPrimary||u.target===document.activeElement||u.target.closest(".list")?null:{x:u.clientX,y:u.clientY,t:Date.now()}},swipeMove:function(u){var x=e.sw&&cur&&rc.shown&&u.currentTarget.querySelector(".answer");x&&(x.style.transform="translateX("+(u.clientX-e.sw.x)*3200/document.getElementById("stage").getBoundingClientRect().width+"px)")},swipeUp:function(u){var x=e.sw,w=u.currentTarget.querySelector(".answer");e.sw=null,w&&(w.style.transform="");if(x&&u.type==="pointerup"){var F=u.clientX-x.x,y=u.clientY-x.y,K=Math.abs(F)>50&&Math.abs(F)>2*Math.abs(y)?F<0?"left":"right":Math.abs(y)>50&&Math.abs(y)>2*Math.abs(F)?y<0?"up":"down":"";if(K&&Date.now()-x.t<1e3)if(rc)cur&&rc.shown&&(K==="right"?grade(!0):K==="left"&&grade(!1));else if(N)if(K==="down")e.back();else{var Y="FBLRUD".indexOf(N[0])*9+ +N[1]-1+(K==="left")-(K==="right");K!=="up"&&Y>=0&&Y<54&&e.spot("FBLRUD"[Math.floor(Y/9)]+(Y%9+1))}else K==="left"||K==="right"?e.vals.nextDoor[K==="left"?1:0].go():mv||rt||(e.sfx("pop"),K==="down"?e.vals.openSearch():e.vals.openRecall())}},roomDown:function(u){e.drag="rm",e.vals.roomMove(u)},roomMove:function(u){if(e.drag==="rm"){var x=u.currentTarget.getBoundingClientRect(),w=Math.floor(((u.clientX-x.left)/x.width*1260-160)/110);w>=0&&w<10&&w!==e.state.rm&&!e.stay()&&e.setState({rm:w})}},roomUp:function(){e.drag=null},showTouch:this.state.page==="touch",openTouch:function(){e.setState({page:"touch"})},nudge:v,face:function(u){e.setState(turn(u))},showKeys:this.state.page==="keys",openKeys:function(){e.setState({page:"keys"})},hasKeys:window.matchMedia("(hover: hover) and (pointer: fine)").matches,openRecall:function(){e.setState({page:"recall",sure:!1,note:""})},picking:rt?{name:rts[rt],n:rtStops.length}:null,donePicking:function(){e.setState({rt:null,err:"",page:"recall",sure:!1})},filling:this.state.page==="fill",openFill:function(){e.setState({page:"fill",err:""})},list:this.state.list,onList:function(u){e.setState({list:u.target.value,err:""})},fill:(function(){var u=e.state.list.split("\n").map(function(F){return F.trim()}).filter(Boolean),x=[];et.forEach(function(F){F.items.forEach(function(y){y.filled||x.push({id:y.id,bg:F.bg,fg:y.fg})})});var w=x.slice(0,u.length);return{where:where(q),button:"Quick fill"+(u.length?": "+u.length:""),rows:w.map(function(F,y){return{id:F.id,bg:F.bg,fg:F.fg,text:u[y]}}),label:x.length?u.length>x.length?x.length+" fit, "+(u.length-x.length)+" left for another room":u.length?u.length+" of "+x.length+" empty loci":x.length+" empty loci":"This room is full",go:function(){if(w.length){var F=Object.assign({},U),y=F[q]=Object.assign({},F[q]);w.forEach(function(K,Y){y[K.id]=u[Y]});if(!e.save({data:F})){e.sfx("clear"),e.setState({err:bad});return}e.sfx("chime"),e.setState({page:null,list:u.slice(w.length).join("\n"),err:"",...turn(w[0].id)})}}}})(),domainCount:a.length,settings:this.state.page==="settings",searching:this.state.page==="search",backupDue:!sync.linked()&&this.state.dirty>0&&Date.now()-this.state.dirty>=6048e5,sync:sync.on&&{linked:sync.linked(),ready:sync.ready(),busy:sync.busy,err:sync.err,info:sync.info(),signIn:function(){sync.signIn(e)},now:function(){sync.run(e,!0)},signOut:function(){sync.signOut(e)}},openSettings:function(){e.setState({page:"settings",edit:null,note:""})},openSearch:function(){e.setState({page:"search"})},closePage:function(){e.setState({page:null})},stopWheel:function(u){u.stopPropagation()},q:this.state.q,onQuery:function(u){e.setState({q:u.target.value})},onSearch:function(u){u.preventDefault(),u.target.elements[0].blur()},found:(function(){var u=e.state.q.toLowerCase().split(/\s+/).filter(Boolean),x=[],w=0;e.state.page==="search"&&u.length&&Object.keys(U).forEach(function(F){var y=F.split("-");o[y[0]]&&a[y[2]]&&Object.keys(U[F]).forEach(function(K){var Y=String(U[F][K]),Z=Y.toLowerCase();u.every(function(J){return Z.includes(J)})&&++w<=100&&x.push({id:K,bg:wl(K)[4],fg:wl(K)[5],text:Y,where:where(F),go:function(){e.sfx("pop"),e.setState({page:null,bd:+y[0],ry:y[1]*n,rx:y[2]*n,rm:+y[3],sel:{key:F,id:K},doc:null,draft:Y,err:"",...turn(K)})}})})});return{rows:x,label:u.length?w?w>100?"First 100 of "+w:w+" found":"No match":""}})(),addCols:[["b","Buildings","building",16,o.map(function(u){return{name:u[0],color:u[2]}}),nb,0],["d","Domains","domain",24,a.map(function(u,x){return{name:u,color:"hsl("+l(x)+", 92%, 74%)"}}),nd,2]].map(function(u){var x=u[0],w=u[4],F=e.state.edit&&e.state.edit.k===x?e.state.edit.i:-1,y=F>=0,K=function(Y){var Z=Object.assign({},e.state.custom);return Z[x]=Z[x].slice(),Y(Z[x]),Z};return{title:u[1],one:u[2],max:u[3],editing:y,formKey:x+F,initial:y?w[F].name:"",inputLabel:(y?"Rename ":"New ")+u[2]+(y?"":" name"),submitText:y?"Save":"Add",submitLabel:(y?"Save ":"Add ")+u[2],items:w.map(function(Y,Z){return{name:Y.name,color:Y.color,num:x==="d"?Z:null,edit:Z>=u[5]?function(){e.setState({edit:{k:x,i:Z}})}:null}}),cancel:function(){e.setState({edit:null})},submit:function(Y){Y.preventDefault();var Z=Y.target.elements[0],J=Z.value.trim();if(J){if(w.some(function(W,O){return O!==F&&same(J)(W.name)})){e.sfx("clear"),e.note(J+" already exists");return}if(!e.save({custom:K(function(W){y?W[F-u[5]]=J:W.push(J)})})){e.sfx("clear"),e.note(bad);return}y||(Z.value=""),e.sfx("chime"),e.setState({edit:null}),e.note((y?"Renamed to ":"Added ")+J)}},remove:function(){var Y=0,Z={},J=w[F].name;Object.keys(U).forEach(function(W){var O=W.split("-"),Q=Object.keys(U[W]).length;if(+O[u[6]]===F)Y+=Q;else if(Q){+O[u[6]]>F&&(O[u[6]]-=1),Z[O.join("-")]=U[W]}});if(Y){e.sfx("clear"),e.note("Can't delete "+J+": it has "+Y+(Y===1?" locus":" loci"));return}var MM={};Object.keys(meta).forEach(function(W){var O=W.split("-");+O[u[6]]!==F&&(+O[u[6]]>F&&(O[u[6]]-=1),MM[O.join("-")]=meta[W])});if(!e.save({data:Z,meta:MM,custom:K(function(W){W.splice(F-u[5],1)})})){e.sfx("clear"),e.note(bad);return}e.lastRoom=null,e.sfx("clear"),e.setState(x==="b"?{edit:null,bd:f>=F?f-1:f}:{edit:null,rx:(m>=F?m-1:m)*n}),e.note("Deleted "+J)}}}),selId:N||"",draft:this.state.draft,doc:doc,onDoc:function(u){e.setState({doc:u.target.value,err:""})},keep:function(){var u=e.state.draft.trim()||Ze[N];N&&u&&e.dirty()&&sync.raw()===sync.seen&&Ee(N,u)},onDraft:function(u){e.setState({draft:u.target.value,err:""})},noFling:function(u){var x=u.target.closest(".answer span");u.cancelable&&!u.target.closest(".list, textarea, input")&&!(x&&x.scrollHeight>x.clientHeight+20)&&u.preventDefault()},keepFocus:function(u){/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)&&u.target.closest("button")&&u.preventDefault()},unlock:function(){e.audio()},soundOn:!this.state.muted,muted:!!this.state.muted,soundLabel:this.state.muted?"Turn sounds on":"Turn sounds off",soundPressed:this.state.muted?"true":"false",toggleSound:function(){var u=!e.state.muted;try{window.localStorage.setItem("memory-building-muted",u?"1":"0")}catch{}e.setState({muted:u},function(){u||e.sfx("pop")})},err:this.state.err,onSave:function(){var u=e.state.draft.trim();if(N&&!u&&doc.trim()){e.sfx("clear"),e.setState({err:"Write a title first"});return}var x=!N||Ee(N,u);e.sfx(x&&u?"chime":"clear"),e.setState(x?{sel:null,doc:null,err:""}:{err:bad})},onClear:function(){if(doc.trim()&&e.state.err!==wipe){e.sfx("clear"),e.setState({err:wipe});return}var u=!N||Ee(N,"");e.sfx("clear"),e.setState(u?{draft:"",doc:null,err:""}:{err:bad})},onClose:function(){e.setState({sel:null,doc:null})},noteText:this.state.note||"",fileRef:function(u){e.fileInput=u},onBackup:function(){var u=new Date().toISOString(),x="memory-building-"+u.slice(0,10)+".json",w=new File([JSON.stringify({app:"memory-building",version:1,exported:u,custom:e.state.custom,data:e.state.data||{},meta:meta,routes:rts,photos:(function(){var y={};return Object.values(meta).forEach(function(K){Object.values(K).forEach(function(Y){e.ph[Y.p]&&(y[Y.p]=e.ph[Y.p])})}),y})()},null,1)],x,{type:"application/json"}),F=function(){var y=document.createElement("a");y.href=URL.createObjectURL(w),y.download=x,document.body.appendChild(y),y.click(),y.remove(),setTimeout(function(){URL.revokeObjectURL(y.href)},1e4),L()},L=function(){e.store({"memory-building-dirty":"0"}),e.setState({dirty:0})};e.sfx("chime");if(navigator.canShare&&navigator.canShare({files:[w]}))navigator.share({files:[w],title:x}).then(L,function(y){y&&y.name!=="AbortError"&&F()});else F()},onRestorePick:function(){e.fileInput&&e.fileInput.click()},onRestoreFile:function(u){var x=u.target.files&&u.target.files[0];if(u.target.value="",!!x)x.text().then(function(w){var F=JSON.parse(w),y=F&&F.app==="memory-building"&&F.data;if(!y||typeof y!="object")throw 0;var K=Object.assign({},e.state.data),me=0,C=F.custom||{},G={b:e.state.custom.b.slice(),d:e.state.custom.d.slice()},O=function(k,q){var z=q.concat(G[k]);return(Array.isArray(C[k])?C[k]:[]).map(function(t){if(t=typeof t==="string"?t.trim().slice(0,24):"",!t)return-1;var i=z.findIndex(same(t));return i<0&&(i=z.length,z.push(t),G[k].push(t)),i})},Q=O("b",baseB),ee=O("d",baseD),MM=Object.assign({},e.state.meta),RR=Object.assign({},e.state.routes),PP={},own=function(t,i){return t&&typeof t=="object"&&Object.prototype.hasOwnProperty.call(t,i)?t[i]:void 0},clean=function(t){var i={},z={},pid=own(t,"p"),pic=own(F.photos,pid);return Number.isInteger(own(t,"s"))&&t.s>=0&&(i.s=t.s),Number.isInteger(own(t,"d"))&&(i.d=t.d),typeof pid=="string"&&/^[a-z0-9]{1,16}$/.test(pid)&&typeof pic=="string"&&/^data:image\/jpeg;base64,[A-Za-z0-9+\/]+=*$/.test(pic)&&(i.p=pid,PP[pid]=pic),typeof own(t,"n")=="string"&&t.n.trim()&&(i.n=t.n),Object.keys(own(t,"r")||{}).forEach(function(k){own(RR,k)!==void 0&&Number.isFinite(t.r[k])&&(z[k]=t.r[k])}),Object.keys(z).length&&(i.r=z),i};Object.keys(F.routes&&typeof F.routes=="object"?F.routes:{}).forEach(function(t){var i=F.routes[t];/^[a-z0-9]{1,16}$/.test(t)&&typeof i=="string"&&i.trim()&&(RR[t]=i.trim().slice(0,24))});Object.keys(y).forEach(function(xe){var Y=y[xe];var W=/^(\d+)-(\d)-(\d+)-(\d)$/.exec(xe),J=W&&(+W[1]<nb?+W[1]:Q[W[1]-nb]),ie=W&&(+W[3]<nd?+W[3]:ee[W[3]-nd]);if(W&&J>=0&&ie>=0&&Y&&typeof Y=="object"){var from=own(F.meta,xe);xe=J+"-"+W[2]+"-"+ie+"-"+W[4];var Z=Object.assign({},K[xe]||{});Object.keys(Y).forEach(function(te){typeof Y[te]=="string"&&Y[te].trim()&&/^[FBLRUD][1-9]$/.test(te)&&(function(){var t=Y[te].trim(),i=clean(own(from,te));(Object.keys(i).length||Z[te]!==t)&&(MM=edit(MM,xe,te,function(z){/* a backup without a text never deletes one */var t=z.n;Object.keys(z).forEach(function(k){delete z[k]}),t&&(z.n=t),Object.assign(z,i)})),Z[te]=t,me++})()}),K[xe]=Z}});var fin=function(t){Object.assign(e.ph,PP),e.save({data:K,custom:G,meta:MM,routes:RR})?(e.sfx("chime"),e.note("Restored "+me+" loci"+t)):(e.sfx("clear"),e.note(bad))};if(!Object.keys(PP).length){fin("");return}return e.photos("readwrite",function(t){Object.keys(PP).forEach(function(i){t.put(PP[i],i)})}).then(function(){fin("")},function(){PP={},fin(", but not their photos")})}).catch(function(){e.sfx("clear"),e.note("Not a Memory Building backup")})},cubeDown:function(u){e.drag="cube",e.moved=0,e.lx=u.clientX,e.ly=u.clientY;var x=u.pointerType!=="mouse"&&!rc&&!rt&&!mv&&u.target.closest(".locus"),w=x&&x.dataset.id;clearTimeout(e.hold),w&&Ze[w]&&(e.hold=setTimeout(function(){if(e.drag==="cube"&&e.moved<=8){e.moved=99;if(N&&e.dirty()){e.setState({err:unsaved});return}navigator.vibrate&&navigator.vibrate(20),e.sfx("pop"),e.setState({mv:{key:q,id:w},sel:null,doc:null,err:""})}},450))},cubeMove:function(u){if(e.drag==="cube"){var x=u.clientX-e.lx,w=u.clientY-e.ly;e.moved+=Math.abs(x)+Math.abs(w),e.lx=u.clientX,e.ly=u.clientY,e.state.yaw-=x*.3,e.state.pitch=Math.max(-85,Math.min(85,e.state.pitch+w*.3)),Qe.forEach(function(F,y){u.currentTarget.children[y].style.transform=cf(F)})}},cubeUp:function(){clearTimeout(e.hold),e.drag==="cube"&&(e.drag=null,e.setState({yaw:e.state.yaw,pitch:e.state.pitch}))},cubeReset:function(){e.setState({yaw:0,pitch:0})},animClass:this.animClass||"",accent:"hsl("+A+", 92%, 74%)",progress:Math.round(ve/54*1e3)/10,onWheel:function(u){rc||N||(u.shiftKey||Math.abs(u.deltaX)>Math.abs(u.deltaY)?v("rx",(u.deltaX||u.deltaY)*.5):v("ry",-u.deltaY*.5))}}}render(){let e=this.vals=this.renderVals();return E`<div class="app" onTouchMove=${e.noFling} onMouseDown=${e.keepFocus} onWheel=${e.onWheel} onPointerDown=${e.unlock} onKeyDown=${e.unlock}>
+`||r==="\r"?(v(),o=2):a+=r),o===3&&a==="!--"&&(o=4,h=h[0])}return v(),h})(t)),e),arguments,[])).length>1?e:e[0]}var unsaved="Not saved yet. Save it, or go back again to discard it",wipe="This deletes the text too. Clear again to confirm",E=qe.bind(Ue),Be=class extends H{constructor(e){super(e);var n={};try{n=JSON.parse(window.localStorage.getItem("memory-building-v1")||"{}")||{}}catch{n={}}Object.keys(n).forEach(function(s){var o=s.split("-").length;if(o===2||o===3){var a="0-"+s+(o===2?"-0":"");n[a]=Object.assign({},n[s],n[a]||{}),delete n[s]}});var r=!1;try{r=window.localStorage.getItem("memory-building-muted")==="1"}catch{}var c={b:[],d:[]};try{var t=JSON.parse(window.localStorage.getItem("memory-building-custom")||"{}")||{};["b","d"].forEach(function(s){Array.isArray(t[s])&&(c[s]=t[s].map(String))})}catch{}var k={};try{k=JSON.parse(window.localStorage.getItem("memory-building-place")||"{}")||{}}catch{}var v=function(s,o){return Number.isInteger(k[s])&&k[s]>=0&&k[s]<o?k[s]:0},y=null;try{y=window.localStorage.getItem("memory-building-dirty")}catch{}y=y===null?Object.keys(n).some(function(s){return Object.keys(n[s]||{}).length})?1:0:+y||0;var X={},x=!0;["meta","routes"].forEach(function(s){X[s]={};try{var o=JSON.parse(window.localStorage.getItem("memory-building-"+s)||"{}");o&&typeof o=="object"&&(X[s]=o)}catch{x=!1}});this.metaOk=x,this.ph={},this.state={meta:X.meta,routes:X.routes,rc:null,rt:null,route:null,sure:!1,custom:c,page:null,edit:null,q:"",list:"",mv:null,err:"",dirty:y,muted:r,rx:v("dm",10+c.d.length)*50,ry:v("lv",10)*50,rm:v("rm",10),bd:v("bd",6+c.b.length),yaw:0,pitch:0,at:[0,0,0,0],data:n,sel:null,doc:null,draft:""},this.drag=null,this.last=0}audio(){try{if(!this.ac){var e=window.AudioContext||window.webkitAudioContext;if(!e)return null;this.ac=new e}return this.ac.state==="suspended"&&this.ac.resume(),this.ac}catch{return null}}sfx(e,n){if(!this.state.muted){var r=this.audio();if(r)try{var s=r.currentTime,o=r.createGain();o.gain.value=.22,o.connect(r.destination);var a=function(v,p,b,g,i,c){var m=r.createOscillator(),d=r.createGain(),f=s+(c||0);m.type=v,m.frequency.setValueAtTime(p,f),b&&m.frequency.exponentialRampToValueAtTime(b,f+g),d.gain.setValueAtTime(1e-4,f),d.gain.exponentialRampToValueAtTime(i,f+.006),d.gain.exponentialRampToValueAtTime(1e-4,f+g),m.connect(d),d.connect(o),m.start(f),m.stop(f+g+.03)},l=function(v,p,b,g){for(var i=Math.floor(r.sampleRate*v),c=r.createBuffer(1,i,r.sampleRate),m=c.getChannelData(0),d=0;d<i;d++)m[d]=Math.random()*2-1;var f=r.createBufferSource(),_=r.createBiquadFilter(),$=r.createGain();f.buffer=c,_.type="bandpass",_.Q.value=1.2,_.frequency.setValueAtTime(p,s),_.frequency.exponentialRampToValueAtTime(b,s+v),$.gain.setValueAtTime(1e-4,s),$.gain.exponentialRampToValueAtTime(g,s+v*.35),$.gain.exponentialRampToValueAtTime(1e-4,s+v),f.connect(_),_.connect($),$.connect(o),f.start(s),f.stop(s+v+.02)};if(e==="tick"){var h=700+(n||0)*90;a("square",h,h*.6,.035,.35),a("sine",h/2,null,.06,.25,.004)}else e==="room"?(a("sine",420,300,.14,.5),a("triangle",840,600,.08,.2)):e==="whoosh"?(l(.38,300,2600,.7),a("sine",220,440,.3,.25)):e==="pop"?a("sine",520,980,.09,.5):e==="chime"?(a("sine",659.25,null,.45,.4),a("sine",987.77,null,.6,.3,.09),a("triangle",1318.5,null,.35,.08,.09)):e==="clear"&&a("triangle",520,240,.16,.4)}catch{}}}store(e){var n=window.localStorage,r=[];try{Object.keys(e).forEach(function(s){var o=n.getItem(s);n.setItem(s,e[s]),r.push([s,o])})}catch{return r.reverse().forEach(function(s){try{s[1]===null?n.removeItem(s[0]):n.setItem(s[0],s[1])}catch{}}),!1}return!0}save(e){var n={},r=this.state.dirty||Date.now();return e.data&&(n["memory-building-v1"]=JSON.stringify(e.data)),e.custom&&(n["memory-building-custom"]=JSON.stringify(e.custom)),e.meta&&(n["memory-building-meta"]=JSON.stringify(e.meta)),e.routes&&(n["memory-building-routes"]=JSON.stringify(e.routes)),n["memory-building-dirty"]=String(r),this.store(n)?(sync.seen=sync.raw(),this.setState(Object.assign({dirty:r},e)),sync.busy||sync.later(this),!0):!1}photos(e,n){var r=this;return(this.db||(this.db=new Promise(function(s,o){var a=indexedDB.open("memory-building",1);a.onupgradeneeded=function(){a.result.createObjectStore("photos")},a.onsuccess=function(){s(a.result)},a.onerror=function(){o(a.error)}}).catch(function(s){r.db=null;throw s}))).then(function(s){return new Promise(function(o,a){var l=s.transaction("photos",e);n(l.objectStore("photos")),l.oncomplete=o,l.onerror=l.onabort=function(){a(l.error)}})})}dirty(){var e=this.state,n=e.sel;return!!n&&(e.draft.trim()!==((e.data[n.key]||{})[n.id]||"")||e.doc!==null&&e.doc!==(((e.meta[n.key]||{})[n.id]||{}).n||""))}/* true: unsaved text, stay here */stay(){return!!this.vals.editing&&this.dirty()&&(this.setState({err:unsaved}),!0)}spot(e){var n,r=this.vals;if(this.stay())return;r.cubeFaces.forEach(function(s){s.items.forEach(function(o){o.id===e&&(n=o)})}),n&&(this.moved=0,r.face(e),n.pick())}back(){var e=this.vals,n=this.state;n.page?e.closePage():e.recall?e.recall.done?e.recall.close():e.recall.stop():e.editing?this.dirty()&&n.err!==unsaved?this.setState({err:unsaved}):(e.onClose(),this.setState({err:""})):e.moving?e.cancelMove():e.picking&&e.donePicking()}/* Android's Back closes what is open instead of the app */watch(){if(window.CloseWatcher){var e=this,n=this.cw,r=!!this.state.page||!this.vals.idle;r&&!n?(n=this.cw=new CloseWatcher,n.onclose=function(){e.cw===n&&(e.cw=null,e.back(),e.setState({}))}):!r&&n&&(this.cw=null,n.destroy())}}key(e){var n=this,r=this.vals,s=this.state,o=e.target,a=e.key,l=/^(INPUT|TEXTAREA)$/.test(o.tagName),c,t;if(e.isComposing||e.defaultPrevented||e.metaKey||e.altKey||e.ctrlKey&&a!=="Enter")return;/* Georgian and other non-Latin layouts: go by the key's position */if(a.length===1&&a>"~")c=/^Key(.)$/.exec(e.code),a=c?e.shiftKey?c[1]:c[1].toLowerCase():e.code==="Slash"?e.shiftKey?"?":"/":a;var go=function(i){return e.preventDefault(),n.audio(),i&&i(),!0},focus=function(i){n.setState({},function(){var m=document.querySelector(i);m&&(m.focus(),m.setSelectionRange(m.value.length,m.value.length))})};if(l){a==="Escape"?go(function(){s.page?r.closePage():o.blur()}):e.ctrlKey&&a==="Enter"&&(r.editing&&!s.page?go(r.onSave):s.page==="fill"&&go(r.fill.go));return}if(e.ctrlKey||(a==="Enter"||a===" ")&&o.closest&&o.closest("button")||e.repeat&&!/^[hjkl]$/.test(a))return;if(/^(Shift|CapsLock)$/.test(a))return;var chord=this.chord||"",quit=a==="Escape"||a==="q";this.chord="";if(s.page){if(quit)go(function(){n.back()});else if(a==="j"||a==="k")go(function(){var i=[].slice.call(document.querySelectorAll(".page .hit, .page .route")),m=i[Math.max(0,Math.min(i.length-1,i.indexOf(document.activeElement)+(a==="j"?1:-1)))];m&&m.focus()});else if(s.page==="recall")a==="r"?go(r.recallPage.startRoom):a==="d"&&go(r.recallPage.startDue);return}if(r.recall){quit?go(function(){n.back()}):r.recall.done?a==="Enter"&&go(r.recall.close):r.recall.shown?a==="y"?go(r.recall.got):a==="n"&&go(r.recall.missed):(a===" "||a==="Enter")&&go(r.recall.reveal);return}var spot=function(i){n.spot(i)};if(r.editing){var id=s.sel.id,move=function(i){go(function(){spot(i)})};if(quit)go(function(){n.back()});else if(a==="Enter")go(r.onSave);else if(a==="i")go(function(){n.setState({err:""}),focus("#locus-input")});else if(a==="t")go(function(){n.setState({err:""}),focus("#locus-note")});else if(a==="m")r.canMove&&go(r.onMove);else if(a==="d")chord==="d"?go(r.onClear):go(function(){n.chord="d"});else if(/^[hjkl]$/.test(a)){t=id[1]-1;var x=t%3+(a==="l")-(a==="h"),y=(t-t%3)/3+(a==="j")-(a==="k");go(),x>=0&&x<3&&y>=0&&y<3&&move(id[0]+(y*3+x+1))}else if(/^[FBLRUD]$/.test(a))go(function(){n.chord=a});else if(/^[FBLRUD]$/.test(chord)&&/^[1-9]$/.test(a))move(chord+a);return}if(/^[hjkl]$/.test(a))go(function(){r.nudge(a==="h"||a==="l"?"rx":"ry",a==="l"||a==="k"?50:-50)});else if(/^[FBLRUD]$/.test(a))go(function(){n.chord=a,r.face(a)});else if(/^[FBLRUD]$/.test(chord)&&/^[1-9]$/.test(a))go(function(){spot(chord+a)});else if(/^[0-9]$/.test(a))go(r.roomBtns[a].go);else if(a==="b"||a==="w")go(r.nextDoor[a==="w"?1:0].go);else if(a==="G")go(function(){n.setState({ry:0})});else if(a==="g")chord==="g"?go(function(){n.setState({ry:450})}):go(function(){n.chord="g"});else if(a==="Escape")r.idle||go(function(){n.back()});else if(r.idle)a==="/"?go(function(){r.openSearch(),focus(".page input")}):a==="p"?go(function(){r.openFill(),focus(".page textarea")}):a==="r"?go(r.openRecall):a===","?go(r.openSettings):a==="?"?go(r.openKeys):a==="o"&&go(function(){var i;r.cubeFaces.forEach(function(m){m.items.forEach(function(d){i=i||!d.filled&&d.id})}),i?(spot(i),focus("#locus-input")):n.sfx("clear")})}componentDidMount(){var e=this,n,r;/* a phone can close a hidden app at any time */document.addEventListener("visibilitychange",function(){document.hidden&&(e.vals.keep(),hands.stop(e))});document.addEventListener("keydown",function(s){e.key(s)});/* shortcut: every photo is held in memory, load per room if people keep more than about 1000 */this.photos("readonly",function(s){n=s.getAllKeys(),r=s.getAll()}).then(function(){var s={},o=[];Object.values(e.state.meta).forEach(function(a){Object.values(a||{}).forEach(function(l){l&&l.p&&(s[l.p]=1)})}),n.result.forEach(function(a,l){s[a]||!e.metaOk?e.ph[a]=e.ph[a]||r.result[l]:o.push(a)}),e.setState({}),o.length&&e.photos("readwrite",function(a){o.forEach(function(l){a.delete(l)})}).catch(function(){})}).catch(function(){}).then(function(){sync.start(e)})}componentDidUpdate(){this.watch();var e=JSON.stringify(this.lastRoom);e!==this.place&&(this.place=e,this.store({"memory-building-place":e}))}note(e){var n=this;clearTimeout(this.noteT),this.setState({note:e}),this.noteT=setTimeout(function(){n.setState({note:""})},4e3)}renderVals(){var e=this,n=50,r=9*n,s=[["Heard Node","You have just heard the term.","Capture it in Buffer. No fixed place yet."],["Tagged Node","You can label it roughly and place it near a subject.","Give it a home palace, one fixed place and an identity cue."],["Defined Node","You know what it is.","Build a proper NEDF card, SPEAR scene or simple route."],["Functional Node","You know what it does and why it exists.","Put its purpose into the scene."],["Linked Node","You can connect it to nearby concepts.","Link it to neighbours, contrasts and prerequisites."],["Working Node","You can use it and recognise it in context.","Test retrieval in real use, under normal pressure."],["Structural Node","It organises a cluster of related ideas.","Compress it into the pattern its room is built around."],["Bridge Node","It connects several clusters or subjects.","Link it into another palace, across layers."],["Foundation Node","Many important items depend on it.","Keep its place and mapping stable while other rooms rely on it."],["Universal Node","A master principle under a large part of the system.","Teach from it, generate from it, improvise from it."]],o=[["Core","Foundations and truths that do not change","#AD6C12"],["Strategic","Transferable models, long-range planning","#2E63B5"],["Tactical","Procedures, tools, things you execute","#B04A2A"],["Reflective","Lessons, ethics, changes to who you are. A timeline or biography palace","#7A4DB3"],["Meta","How you learn; the rules of your own system","#17786F"],["Buffer","Temporary notes, experiments, overflow","#5F6A8C"]],a=["Career / Mission","Wealth / Money","Physical Health","Mental Wellbeing","Romance / Partner","Family / Friends","Fun / Leisure","Spirituality","Environment","Personal Growth / Learning"],nb=o.length,nd=a.length,cu=this.state.custom,baseB=o.map(function(u){return u[0]}),baseD=a,same=function(u){return function(x){return x.toLowerCase()===u.toLowerCase()}},bad="Not saved: phone storage is full or blocked",l=function(u){return u*36+Math.floor(u/10)*13},v=function(u,x){var w={};w[u]=Math.max(0,Math.min(u==="rx"?(a.length-1)*n:r,e.state[u]+x)),e.setState(w)},c=(o=o.concat(cu.b.map(function(u,x){return[u,"","hsl("+(325+x*137)%360+", 45%, 42%)"]})),a=a.concat(cu.d),Math.round(this.state.ry/n)),m=Math.round(this.state.rx/n),d=this.state.rm||0,f=this.state.bd||0,_=this.lastRoom;if(_&&(_.lv!==c||_.dm!==m||_.rm!==d||_.bd!==f)){var $=f!==_.bd?"fromNear":c>_.lv?"fromUp":c<_.lv?"fromDown":m>_.dm?"fromRight":m<_.dm?"fromLeft":d>_.rm?"fromDeep":"fromNear";this.flip=this.flip?0:1,this.animClass=$+this.flip;var k=this,G=f!==_.bd?"whoosh":d!==_.rm?"room":"tick",re=c;setTimeout(function(){k.sfx(G,re)},0)}this.lastRoom={lv:c,dm:m,rm:d,bd:f};var meta=this.state.meta,rts=this.state.routes,rc=this.state.rc,cur=rc&&rc.list[rc.i]||null,rt=this.state.rt,today=Math.floor((Date.now()-new Date().getTimezoneOffset()*6e4)/864e5),lamp="#FFE29A",cold="#8CF0FF",info=function(u,x){return(e.state.meta[u]||{})[x]||{}},byId=function(u,x){return"FBLRUD".indexOf(u[0])-"FBLRUD".indexOf(x[0])||u[1]-x[1]},where=function(u){return u=u.split("-"),[o[u[0]][0],"L"+u[1],a[u[2]],"R"+u[3]].join(", ")},all=[],due=[],dueIn={};Object.keys(this.state.data||{}).forEach(function(u){var x=u.split("-");o[x[0]]&&a[x[2]]&&Object.keys(e.state.data[u]).sort(byId).forEach(function(w){var F={key:u,id:w};all.push(F),info(u,w).d<=today&&(due.push(F),dueIn[u]=1)})});var stops=function(u){return all.filter(function(x){return(info(x.key,x.id).r||{})[u]!==void 0}).sort(function(x,w){return info(x.key,x.id).r[u]-info(w.key,w.id).r[u]})},edit=function(u,x,w,F){var y=Object.assign({},u),K=Object.assign({},(y[x]||{})[w]);return F(K),y[x]=Object.assign({},y[x]),Object.keys(K).length?y[x][w]=K:delete y[x][w],y},withStops=function(u,x){var w=e.state.meta,F=function(y,K){w=edit(w,y.key,y.id,function(Y){Y.r=Object.assign({},Y.r),K<0?delete Y.r[u]:Y.r[u]=K,Object.keys(Y.r).length||delete Y.r})};return stops(u).forEach(function(y){F(y,-1)}),x.forEach(F),w},swap=function(u,x,w,F,y){var K=Object.assign({},u),Y=K[x]=Object.assign({},K[x]),Z=K[F]=F===x?Y:Object.assign({},K[F]),J=Y[w],W=Z[y];return W?Y[w]=W:delete Y[w],J?Z[y]=J:delete Z[y],K},goTo=function(u,x){var w=u.key.split("-");e.setState(Object.assign({bd:+w[0],ry:w[1]*n,rx:w[2]*n,rm:+w[3]},turn(u.id),x))},start=function(u,x){u.length&&(e.sfx("pop"),goTo(u[0],{page:null,sel:null,doc:null,err:"",rc:{title:x,list:u,i:0,shown:!1,ok:0,miss:[],up:[]}}))},reveal=function(){cur&&!rc.shown&&(e.sfx("pop"),e.setState({rc:Object.assign({},rc,{shown:!0})}))},grade=function(u){if(cur&&rc.shown){var x=Object.assign({},rc,{i:rc.i+1,shown:!1}),w=e.state.meta,F=info(cur.key,cur.id),y=F.d===void 0||F.d<=today,K=u?(F.s||0)+1:0;if(!u||y)w=edit(w,cur.key,cur.id,function(Y){Y.s=K,Y.d=today+(u?[1,3,7,21][Math.min(K,4)-1]:1)});if(w!==e.state.meta&&!e.save({meta:w})){e.sfx("clear"),e.setState({err:bad});return}u?(x.ok++,y&&K%3===0&&+cur.key.split("-")[1]<9&&(x.up=x.up.concat(cur))):x.miss=x.miss.concat(cur),e.sfx(u?"chime":"clear"),x.list[x.i]?goTo(x.list[x.i],{rc:x,err:""}):e.setState({rc:x,err:""})}};for(var U=this.state.data||{},T=function(u){return u=f+"-"+u,U[u]&&Object.keys(U[u]).length>0},A=l(m),P=[],S=9;S>=0;S--)for(var D=0;D<a.length;D++){for(var M=S===c&&D===m,Ke=T(S+"-"+D+"-"+d),fe=!1,he=0;he<10&&!fe;he++)fe=T(S+"-"+D+"-"+he);for(var du=0,dk=f+"-"+S+"-"+D+"-",di=0;di<10;di++)dueIn[dk+di]&&(du=du||1,di===d&&(du=2));P.push({bg:du?du>1?cold:"rgba(140,240,255,0.7)":Ke?lamp:fe?"rgba(255,226,154,0.5)":"rgba(28,22,58,0.72)",ring:M?"0 0 0 8px #EEF0FA":"none",aria:"Go to level "+S+", "+a[D]+", room "+d+(du?", due today":"")+(M?" (current room)":""),go:(function(u,x){return function(){e.setState({ry:u*n,rx:x*n})}})(S,D)})}for(var Me=[],R=0;R<10;R++){var ae=R===d,ge=T(c+"-"+m+"-"+R),gd=dueIn[f+"-"+c+"-"+m+"-"+R];Me.push({n:R,aria:"Room "+R+(ge?", has loci":"")+(gd?", due today":""),pressed:ae?"true":"false",bg:ae?"#EEF0FA":"transparent",fg:ae?"#171C3D":gd?cold:ge?lamp:"#7C86B8",go:(function(u){return function(){e.stay()||e.setState({rm:u})}})(R)})}var q=f+"-"+c+"-"+m+"-"+d,Ze=this.state.data&&this.state.data[q]||{},N=this.state.sel&&this.state.sel.key===q?this.state.sel.id:null,doc=this.state.doc!==null?this.state.doc:N&&info(q,N).n||"",Ee=function(u,x){var w=Object.assign({},e.state.data),F=Object.assign({},w[q]||{});x?F[u]=x:delete F[u],w[q]=F;/* shortcut: texts share localStorage (about 5 million characters, and sync keeps a second copy). Move them to IndexedDB when that fills up */return e.save(x?doc===(info(q,u).n||"")?{data:w}:{data:w,meta:edit(e.state.meta,q,u,function(y){doc.trim()?y.n=doc:delete y.n})}:{data:w,meta:edit(e.state.meta,q,u,function(y){Object.keys(y).forEach(function(K){delete y[K]})})})},turn=function(u){return{yaw:{B:180,L:-90,R:90}[u[0]]||0,pitch:{U:85,D:-85}[u[0]]||0,at:[0,0,0,0]}},mapAt=function(u){var x=e.grid.getBoundingClientRect(),w=function(F,y){return Math.max(0,Math.min(y-1,Math.floor(F*y)))},F={};e.drag!=="dm"&&(F.ry=(9-w((u.clientY-x.top)/x.height,10))*n),e.drag!=="lv"&&(F.rx=w((u.clientX-x.left)/x.width,a.length)*n),Object.keys(F).some(function(y){return F[y]!==e.state[y]})&&e.setState(F)},mv=this.state.mv,moveTo=function(u){var y=U[mv.key][mv.id],K=Ze[u];if(mv.key===q&&u===mv.id){e.setState({mv:null,sel:{key:q,id:u},doc:null,draft:y,err:""});return}if(!e.save({data:swap(U,mv.key,mv.id,q,u),meta:swap(meta,mv.key,mv.id,q,u)})){e.sfx("clear"),e.setState({err:bad});return}e.sfx("chime"),e.setState({mv:null,sel:{key:q,id:u},doc:null,draft:y,err:""}),e.note(K?"Swapped with "+K:"Moved here")},rtStops=rt?stops(rt):[],tapStop=function(u){var x=rtStops.filter(function(w){return w.key!==q||w.id!==u}),w=x.length<rtStops.length;if(!Ze[u])e.sfx("clear"),e.setState({err:u+" is empty. Tap a spot that holds something."});else if(e.save({meta:withStops(rt,w?x:x.concat({key:q,id:u}))}))e.sfx(w?"clear":"pop"),e.setState({err:""});else e.sfx("clear"),e.setState({err:bad})},hidden={},j=555,Qe=[["F","translateZ(-"+j+"px)","#C4F2DA","#0A2E20","#1C7A5B","#C4F2DA","Front wall"],["B","rotateY(180deg) translateZ(-"+j+"px)","#CFE2FF","#0B1E3D","#2B5DAB","#CFE2FF","Back wall"],["L","rotateY(90deg) translateZ(-"+j+"px)","#FFDCC2","#3A1804","#B85623","#FFDCC2","Left wall"],["R","rotateY(-90deg) translateZ(-"+j+"px)","#FFD2DE","#3D0A1A","#B23A60","#FFD2DE","Right wall"],["U","rotateX(-90deg) translateZ(-"+j+"px)","#FFFFFF","#1F1A2E","#77719C","#FFFFFF","Ceiling"],["D","rotateX(90deg) translateZ(-"+j+"px)","#FFEFA8","#2E2606","#A67A08","#FFEFA8","Floor"]],wl=function(u){return Qe.find(function(x){return x[0]===u[0]})},fs=function(u){var w=/[^\0-\u024f]/.test(u)?1.35:1,y=u.length*w;return Math.max(40,Math.min(y<13?72:y<20?66:54,Math.floor(520/w/Math.max.apply(null,u.split(/\s+/).map(function(x){return x.length})))))},cf=function(u){var p=e.state.at;return"scale(4.54) perspective(760px) translateZ("+p[3].toFixed(1)+"px) rotateX("+e.state.pitch.toFixed(1)+"deg) rotateY("+e.state.yaw.toFixed(1)+"deg) translate3d("+p.slice(0,3).map(function(x){return(-x).toFixed(1)+"px"})+") "+u[1]},ve=0,emo=/^((?:\p{RI}{2}|\p{Extended_Pictographic}(?:\uFE0F|\p{EMod})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{EMod})?)*))\s*/u,et=(cur&&(Object.keys(Ze).forEach(function(u){hidden[u]=1}),rc.list.forEach(function(u,x){u.key===q&&(x<rc.i||x===rc.i&&rc.shown)&&delete hidden[u.id]})),Qe).map(function(u){for(var x=[],w=1;w<=9;w++){var F=u[0]+w,y=Ze[F]||"",hd=hidden[F],pic=!hd&&y&&e.ph[info(q,F).p]||null,em=!hd&&!pic&&emo.exec(y),tx=em?y.slice(em[0].length):y,sz=pic?46:em?Math.min(66,fs(tx)):fs(tx),st=rtStops.findIndex(function(z){return z.key===q&&z.id===F})+1;y&&ve++,x.push({id:F,aria:"Locus "+F+(hd?", hidden":y?": "+y:", empty")+(st?", stop "+st:""),text:hd?"":tx,big:hd||!y,pic:pic,emoji:em?em[1]:"",stop:st||"",edge:u[2],ink:u[3],size:sz,filled:!!y,lines:pic?2:Math.floor((em?160:244)/(sz*1.12)),bg:y?u[2]:"rgba(18,21,51,0.28)",fg:y?u[3]:u[5],ring:N===F||hands.on&&hands.spot===F||st||cur&&cur.key===q&&cur.id===F||mv&&mv.key===q&&mv.id===F?"0 0 0 14px #EEF0FA":"none",pick:(function(K,me){return function(){e.moved>8||(rc?cur&&cur.key===q&&cur.id===K&&reveal():rt?tapStop(K):mv?moveTo(K):e.stay()||(e.sfx("pop"),e.setState({sel:{key:q,id:K},doc:null,draft:me,err:""})))}})(F,y)})}return{tf:cf(u),bg:u[4],items:x}});return{roomKey:q,roomNo:d,buildings:o.length,gestures:hands.can?hands.list():[],levelIdx:c,levelName:s[c][0],levelMeaning:s[c][1],levelEarn:s[c][2],domainIdx:m,domainName:a[m],domainNames:a,cells:P,cubeFaces:et,roomBtns:Me,floors:[9,8,7,6,5,4,3,2,1,0].map(function(u){return{n:u,on:u===c?"color: #FFFFFF; font-size: 76px":""}}),columns:a.map(function(u,x){return{n:x,on:x===m?"color: #FFFFFF; font-size: 1.6em":""}}),gap:Math.min(20,200/a.length),colSize:Math.min(46,500/a.length),gridRef:function(u){e.grid=u},mapDown:function(u){var x=e.grid.getBoundingClientRect();e.drag=u.clientX<x.left?"lv":u.clientY>x.bottom?"dm":"map",u.currentTarget.setPointerCapture(u.pointerId),mapAt(u)},mapMove:function(u){/^(lv|dm|map)$/.test(e.drag)&&mapAt(u)},mapUp:function(){e.drag=null},keyMap:function(u){var x={ArrowUp:["ry",n],ArrowDown:["ry",-n],ArrowRight:["rx",n],ArrowLeft:["rx",-n]}[u.key];x&&(u.preventDefault(),v(x[0],x[1]))},nextDoor:[["left",-1],["right",1]].map(function(u){var x=(f+u[1]+o.length)%o.length;return{side:u[0],name:o[x][0],color:o[x][2],height:800+x*97%230,go:function(){e.walk=u[0]==="left"?"fromLeft0":"fromRight0",e.setState({bd:x})}}}),walk:this.walk||"",walked:function(){e.walk=""},buildingIdx:f,buildingName:o[f][0],buildingColor:o[f][2],signSize:Math.min(190,Math.round(1500/o[f][0].length)),wall:N?{name:wl(N)[6],tile:wl(N)[2],ink:wl(N)[3]}:null,filledCount:ve,editing:!!N,notEditing:!N&&!rc,idle:!N&&!mv&&!rc&&!rt,dueCount:due.length,photo:N&&e.ph[info(q,N).p]||null,photoRef:function(u){e.photoInput=u},onPhoto:function(){var u=e.state.draft.trim();if(!u){e.sfx("clear"),e.setState({err:"Write a few words first"});return}if(e.dirty()&&!Ee(N,u)){e.sfx("clear"),e.setState({err:bad});return}e.photoFor={key:q,id:N},e.photoInput.click()},onPhotoFile:function(u){var x=u.target.files&&u.target.files[0],w=e.photoFor,F=Date.now().toString(36);if(u.target.value="",!!x&&w)createImageBitmap(x).then(function(y){var K=Math.min(1,480/Math.max(y.width,y.height)),Y=document.createElement("canvas");Y.width=Math.max(1,Math.round(y.width*K)),Y.height=Math.max(1,Math.round(y.height*K));var Z=Y.getContext("2d");Z.fillStyle="#FFFFFF",Z.fillRect(0,0,Y.width,Y.height),Z.drawImage(y,0,0,Y.width,Y.height);var J=Y.toDataURL("image/jpeg",.8);return e.photos("readwrite",function(W){W.put(J,F)}).then(function(){e.ph[F]=J;if(!(e.state.data[w.key]||{})[w.id])return;if(!e.save({meta:edit(e.state.meta,w.key,w.id,function(W){W.p=F})}))throw 0;e.sfx("chime"),e.setState({err:""}),navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(function(){})},function(){throw 0})}).catch(function(y){e.sfx("clear"),e.setState({err:y===0?bad:"Can't read that picture"})})},dropPhoto:function(){var u=e.save({meta:edit(meta,q,N,function(x){delete x.p})});e.sfx("clear"),e.setState({err:u?"":bad})},moving:mv?U[mv.key][mv.id]:"",cancelMove:function(){e.setState({mv:null,err:""})},canMove:!!Ze[N],onMove:function(){var u=e.state.draft.trim();if(e.dirty()&&!Ee(N,u||Ze[N])){e.sfx("clear"),e.setState({err:bad});return}e.sfx("pop"),e.setState({mv:{key:q,id:N},sel:null,doc:null,err:""})},recall:rc&&(function(){var u=cur&&wl(cur.id),x=cur?U[cur.key][cur.id]:"";return{title:rc.title,step:cur?rc.i+1+" of "+rc.list.length:"",id:cur?cur.id:"",wall:u?u[6]:"",tile:u?u[2]:"",ink:u?u[3]:"",place:o[f][0]+", room "+d,shown:rc.shown,text:rc.shown?x:"",size:x.length<40?92:x.length<120?68:54,pic:rc.shown&&cur&&e.ph[info(cur.key,cur.id).p]||null,reveal:reveal,got:function(){grade(!0)},missed:function(){grade(!1)},stop:function(){e.setState({err:"",rc:rc.i?Object.assign({},rc,{list:rc.list.slice(0,rc.i),shown:!1}):null})},done:!cur,score:rc.ok+" of "+rc.list.length+" recalled",missCount:rc.miss.length,again:function(){start(rc.miss,"Missed loci")},close:function(){e.setState({rc:null,err:""})},ups:cur?[]:rc.up.map(function(w){var F=w.key.split("-"),y=+F[1]+1,K=F[0]+"-"+y+"-"+F[2]+"-"+F[3],Y=U[K]||{},Z=[w.id].concat(Qe.flatMap(function(J){return[1,2,3,4,5,6,7,8,9].map(function(W){return J[0]+W})})).find(function(J){return!Y[J]});return{id:w.id,bg:wl(w.id)[4],fg:wl(w.id)[5],text:U[w.key][w.id],to:y+" "+s[y][0],means:Z?s[y][1]:"That room is full",full:!Z,go:function(){if(!e.save({data:swap(U,w.key,w.id,K,Z),meta:swap(meta,w.key,w.id,K,Z)})){e.sfx("clear"),e.setState({err:bad});return}e.sfx("whoosh"),e.setState({err:"",rc:Object.assign({},rc,{up:rc.up.filter(function(J){return J!==w})})}),e.note("Moved up to "+y+" "+s[y][0]+", "+Z)}}})}})(),recallPage:this.state.page==="recall"&&(function(){var u=Object.keys(Ze).sort(byId).map(function(y){return{key:q,id:y}}),x=e.state.route,w=x&&rts[x]!==void 0?stops(x):null,F=function(y,K){e.save(Object.assign({meta:withStops(x,y)},K))?e.sfx("pop"):(e.sfx("clear"),e.note(bad))};return{room:u.length,startRoom:function(){start(u,"This room")},startDue:function(){start(due,"Due today")},routes:Object.keys(rts).map(function(y){return{name:rts[y],n:stops(y).length,on:y===x,go:function(){e.setState({route:y,sure:!1})}}}),add:function(y){y.preventDefault();var K=y.target.elements[0],Y=K.value.trim(),Z={},J=Date.now().toString(36);if(Y){if(Object.keys(rts).some(function(W){return same(Y)(rts[W])})){e.sfx("clear"),e.note(Y+" already exists");return}Z[J]=Y;if(!e.save({routes:Object.assign({},rts,Z)})){e.sfx("clear"),e.note(bad);return}K.value="",e.sfx("chime"),e.setState({route:J,sure:!1})}},route:w&&{name:rts[x],empty:!w.length,walk:function(){start(w,rts[x])},pick:function(){e.sfx("pop"),e.setState({page:null,sel:null,doc:null,rt:x,err:""})},sure:e.state.sure,remove:function(){if(!e.state.sure){e.setState({sure:!0});return}var y=Object.assign({},rts);delete y[x],F([],{routes:y}),e.setState({sure:!1})},stops:w.map(function(y,K){return{n:K+1,id:y.id,bg:wl(y.id)[4],fg:wl(y.id)[5],text:U[y.key][y.id],where:where(y.key),first:!K,up:function(){var Y=w.slice();Y.splice(K-1,0,Y.splice(K,1)[0]),F(Y)},drop:function(){F(w.filter(function(Y){return Y!==y}))}}})}}})(),swipeDown:function(u){e.sw=e.sw||u.pointerType==="mouse"||!u.isPrimary||u.target===document.activeElement||u.target.closest(".list")?null:{x:u.clientX,y:u.clientY,t:Date.now()}},swipeMove:function(u){var x=e.sw&&cur&&rc.shown&&u.currentTarget.querySelector(".answer");x&&(x.style.transform="translateX("+(u.clientX-e.sw.x)*3200/document.getElementById("stage").getBoundingClientRect().width+"px)")},swipeUp:function(u){var x=e.sw,w=u.currentTarget.querySelector(".answer");e.sw=null,w&&(w.style.transform="");if(x&&u.type==="pointerup"){var F=u.clientX-x.x,y=u.clientY-x.y,K=Math.abs(F)>50&&Math.abs(F)>2*Math.abs(y)?F<0?"left":"right":Math.abs(y)>50&&Math.abs(y)>2*Math.abs(F)?y<0?"up":"down":"";if(K&&Date.now()-x.t<1e3)if(rc)cur&&rc.shown&&(K==="right"?grade(!0):K==="left"&&grade(!1));else if(N)if(K==="down")e.back();else{var Y="FBLRUD".indexOf(N[0])*9+ +N[1]-1+(K==="left")-(K==="right");K!=="up"&&Y>=0&&Y<54&&e.spot("FBLRUD"[Math.floor(Y/9)]+(Y%9+1))}else K==="left"||K==="right"?e.vals.nextDoor[K==="left"?1:0].go():mv||rt||(e.sfx("pop"),K==="down"?e.vals.openSearch():e.vals.openRecall())}},roomDown:function(u){e.drag="rm",e.vals.roomMove(u)},roomMove:function(u){if(e.drag==="rm"){var x=u.currentTarget.getBoundingClientRect(),w=Math.floor(((u.clientX-x.left)/x.width*1260-160)/110);w>=0&&w<10&&w!==e.state.rm&&!e.stay()&&e.setState({rm:w})}},roomUp:function(){e.drag=null},showTouch:this.state.page==="touch",openTouch:function(){e.setState({page:"touch"})},nudge:v,face:function(u){e.setState(turn(u))},showKeys:this.state.page==="keys",openKeys:function(){e.setState({page:"keys"})},hasKeys:window.matchMedia("(hover: hover) and (pointer: fine)").matches,openRecall:function(){e.setState({page:"recall",sure:!1,note:""})},picking:rt?{name:rts[rt],n:rtStops.length}:null,donePicking:function(){e.setState({rt:null,err:"",page:"recall",sure:!1})},filling:this.state.page==="fill",openFill:function(){e.setState({page:"fill",err:""})},list:this.state.list,onList:function(u){e.setState({list:u.target.value,err:""})},fill:(function(){var u=e.state.list.split("\n").map(function(F){return F.trim()}).filter(Boolean),x=[];et.forEach(function(F){F.items.forEach(function(y){y.filled||x.push({id:y.id,bg:F.bg,fg:y.fg})})});var w=x.slice(0,u.length);return{where:where(q),button:"Quick fill"+(u.length?": "+u.length:""),rows:w.map(function(F,y){return{id:F.id,bg:F.bg,fg:F.fg,text:u[y]}}),label:x.length?u.length>x.length?x.length+" fit, "+(u.length-x.length)+" left for another room":u.length?u.length+" of "+x.length+" empty loci":x.length+" empty loci":"This room is full",go:function(){if(w.length){var F=Object.assign({},U),y=F[q]=Object.assign({},F[q]);w.forEach(function(K,Y){y[K.id]=u[Y]});if(!e.save({data:F})){e.sfx("clear"),e.setState({err:bad});return}e.sfx("chime"),e.setState({page:null,list:u.slice(w.length).join("\n"),err:"",...turn(w[0].id)})}}}})(),domainCount:a.length,settings:this.state.page==="settings",searching:this.state.page==="search",backupDue:!sync.linked()&&this.state.dirty>0&&Date.now()-this.state.dirty>=6048e5,sync:sync.on&&{linked:sync.linked(),ready:sync.ready(),busy:sync.busy,err:sync.err,info:sync.info(),signIn:function(){sync.signIn(e)},now:function(){sync.run(e,!0)},signOut:function(){sync.signOut(e)}},openSettings:function(){e.setState({page:"settings",edit:null,note:""})},openSearch:function(){e.setState({page:"search"})},closePage:function(){e.setState({page:null})},stopWheel:function(u){u.stopPropagation()},q:this.state.q,onQuery:function(u){e.setState({q:u.target.value})},onSearch:function(u){u.preventDefault(),u.target.elements[0].blur()},found:(function(){var u=e.state.q.toLowerCase().split(/\s+/).filter(Boolean),x=[],w=0;e.state.page==="search"&&u.length&&Object.keys(U).forEach(function(F){var y=F.split("-");o[y[0]]&&a[y[2]]&&Object.keys(U[F]).forEach(function(K){var Y=String(U[F][K]),Z=Y.toLowerCase();u.every(function(J){return Z.includes(J)})&&++w<=100&&x.push({id:K,bg:wl(K)[4],fg:wl(K)[5],text:Y,where:where(F),go:function(){e.sfx("pop"),e.setState({page:null,bd:+y[0],ry:y[1]*n,rx:y[2]*n,rm:+y[3],sel:{key:F,id:K},doc:null,draft:Y,err:"",...turn(K)})}})})});return{rows:x,label:u.length?w?w>100?"First 100 of "+w:w+" found":"No match":""}})(),addCols:[["b","Buildings","building",16,o.map(function(u){return{name:u[0],color:u[2]}}),nb,0],["d","Domains","domain",24,a.map(function(u,x){return{name:u,color:"hsl("+l(x)+", 92%, 74%)"}}),nd,2]].map(function(u){var x=u[0],w=u[4],F=e.state.edit&&e.state.edit.k===x?e.state.edit.i:-1,y=F>=0,K=function(Y){var Z=Object.assign({},e.state.custom);return Z[x]=Z[x].slice(),Y(Z[x]),Z};return{title:u[1],one:u[2],max:u[3],editing:y,formKey:x+F,initial:y?w[F].name:"",inputLabel:(y?"Rename ":"New ")+u[2]+(y?"":" name"),submitText:y?"Save":"Add",submitLabel:(y?"Save ":"Add ")+u[2],items:w.map(function(Y,Z){return{name:Y.name,color:Y.color,num:x==="d"?Z:null,edit:Z>=u[5]?function(){e.setState({edit:{k:x,i:Z}})}:null}}),cancel:function(){e.setState({edit:null})},submit:function(Y){Y.preventDefault();var Z=Y.target.elements[0],J=Z.value.trim();if(J){if(w.some(function(W,O){return O!==F&&same(J)(W.name)})){e.sfx("clear"),e.note(J+" already exists");return}if(!e.save({custom:K(function(W){y?W[F-u[5]]=J:W.push(J)})})){e.sfx("clear"),e.note(bad);return}y||(Z.value=""),e.sfx("chime"),e.setState({edit:null}),e.note((y?"Renamed to ":"Added ")+J)}},remove:function(){var Y=0,Z={},J=w[F].name;Object.keys(U).forEach(function(W){var O=W.split("-"),Q=Object.keys(U[W]).length;if(+O[u[6]]===F)Y+=Q;else if(Q){+O[u[6]]>F&&(O[u[6]]-=1),Z[O.join("-")]=U[W]}});if(Y){e.sfx("clear"),e.note("Can't delete "+J+": it has "+Y+(Y===1?" locus":" loci"));return}var MM={};Object.keys(meta).forEach(function(W){var O=W.split("-");+O[u[6]]!==F&&(+O[u[6]]>F&&(O[u[6]]-=1),MM[O.join("-")]=meta[W])});if(!e.save({data:Z,meta:MM,custom:K(function(W){W.splice(F-u[5],1)})})){e.sfx("clear"),e.note(bad);return}e.lastRoom=null,e.sfx("clear"),e.setState(x==="b"?{edit:null,bd:f>=F?f-1:f}:{edit:null,rx:(m>=F?m-1:m)*n}),e.note("Deleted "+J)}}}),selId:N||"",draft:this.state.draft,doc:doc,onDoc:function(u){e.setState({doc:u.target.value,err:""})},keep:function(){var u=e.state.draft.trim()||Ze[N];N&&u&&e.dirty()&&sync.raw()===sync.seen&&Ee(N,u)},onDraft:function(u){e.setState({draft:u.target.value,err:""})},noFling:function(u){var x=u.target.closest(".answer span");u.cancelable&&!u.target.closest(".list, textarea, input")&&!(x&&x.scrollHeight>x.clientHeight+20)&&u.preventDefault()},keepFocus:function(u){/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)&&u.target.closest("button")&&u.preventDefault()},unlock:function(){e.audio()},soundOn:!this.state.muted,muted:!!this.state.muted,soundLabel:this.state.muted?"Turn sounds on":"Turn sounds off",soundPressed:this.state.muted?"true":"false",toggleSound:function(){var u=!e.state.muted;try{window.localStorage.setItem("memory-building-muted",u?"1":"0")}catch{}e.setState({muted:u},function(){u||e.sfx("pop")})},err:this.state.err,onSave:function(){var u=e.state.draft.trim();if(N&&!u&&doc.trim()){e.sfx("clear"),e.setState({err:"Write a title first"});return}var x=!N||Ee(N,u);e.sfx(x&&u?"chime":"clear"),e.setState(x?{sel:null,doc:null,err:""}:{err:bad})},onClear:function(){if(doc.trim()&&e.state.err!==wipe){e.sfx("clear"),e.setState({err:wipe});return}var u=!N||Ee(N,"");e.sfx("clear"),e.setState(u?{draft:"",doc:null,err:""}:{err:bad})},onClose:function(){e.setState({sel:null,doc:null})},noteText:this.state.note||"",fileRef:function(u){e.fileInput=u},onBackup:function(){var u=new Date().toISOString(),x="memory-building-"+u.slice(0,10)+".json",w=new File([JSON.stringify({app:"memory-building",version:1,exported:u,custom:e.state.custom,data:e.state.data||{},meta:meta,routes:rts,photos:(function(){var y={};return Object.values(meta).forEach(function(K){Object.values(K).forEach(function(Y){e.ph[Y.p]&&(y[Y.p]=e.ph[Y.p])})}),y})()},null,1)],x,{type:"application/json"}),F=function(){var y=document.createElement("a");y.href=URL.createObjectURL(w),y.download=x,document.body.appendChild(y),y.click(),y.remove(),setTimeout(function(){URL.revokeObjectURL(y.href)},1e4),L()},L=function(){e.store({"memory-building-dirty":"0"}),e.setState({dirty:0})};e.sfx("chime");if(navigator.canShare&&navigator.canShare({files:[w]}))navigator.share({files:[w],title:x}).then(L,function(y){y&&y.name!=="AbortError"&&F()});else F()},onRestorePick:function(){e.fileInput&&e.fileInput.click()},onRestoreFile:function(u){var x=u.target.files&&u.target.files[0];if(u.target.value="",!!x)x.text().then(function(w){var F=JSON.parse(w),y=F&&F.app==="memory-building"&&F.data;if(!y||typeof y!="object")throw 0;var K=Object.assign({},e.state.data),me=0,C=F.custom||{},G={b:e.state.custom.b.slice(),d:e.state.custom.d.slice()},O=function(k,q){var z=q.concat(G[k]);return(Array.isArray(C[k])?C[k]:[]).map(function(t){if(t=typeof t==="string"?t.trim().slice(0,24):"",!t)return-1;var i=z.findIndex(same(t));return i<0&&(i=z.length,z.push(t),G[k].push(t)),i})},Q=O("b",baseB),ee=O("d",baseD),MM=Object.assign({},e.state.meta),RR=Object.assign({},e.state.routes),PP={},own=function(t,i){return t&&typeof t=="object"&&Object.prototype.hasOwnProperty.call(t,i)?t[i]:void 0},clean=function(t){var i={},z={},pid=own(t,"p"),pic=own(F.photos,pid);return Number.isInteger(own(t,"s"))&&t.s>=0&&(i.s=t.s),Number.isInteger(own(t,"d"))&&(i.d=t.d),typeof pid=="string"&&/^[a-z0-9]{1,16}$/.test(pid)&&typeof pic=="string"&&/^data:image\/jpeg;base64,[A-Za-z0-9+\/]+=*$/.test(pic)&&(i.p=pid,PP[pid]=pic),typeof own(t,"n")=="string"&&t.n.trim()&&(i.n=t.n),Object.keys(own(t,"r")||{}).forEach(function(k){own(RR,k)!==void 0&&Number.isFinite(t.r[k])&&(z[k]=t.r[k])}),Object.keys(z).length&&(i.r=z),i};Object.keys(F.routes&&typeof F.routes=="object"?F.routes:{}).forEach(function(t){var i=F.routes[t];/^[a-z0-9]{1,16}$/.test(t)&&typeof i=="string"&&i.trim()&&(RR[t]=i.trim().slice(0,24))});Object.keys(y).forEach(function(xe){var Y=y[xe];var W=/^(\d+)-(\d)-(\d+)-(\d)$/.exec(xe),J=W&&(+W[1]<nb?+W[1]:Q[W[1]-nb]),ie=W&&(+W[3]<nd?+W[3]:ee[W[3]-nd]);if(W&&J>=0&&ie>=0&&Y&&typeof Y=="object"){var from=own(F.meta,xe);xe=J+"-"+W[2]+"-"+ie+"-"+W[4];var Z=Object.assign({},K[xe]||{});Object.keys(Y).forEach(function(te){typeof Y[te]=="string"&&Y[te].trim()&&/^[FBLRUD][1-9]$/.test(te)&&(function(){var t=Y[te].trim(),i=clean(own(from,te));(Object.keys(i).length||Z[te]!==t)&&(MM=edit(MM,xe,te,function(z){/* a backup without a text never deletes one */var t=z.n;Object.keys(z).forEach(function(k){delete z[k]}),t&&(z.n=t),Object.assign(z,i)})),Z[te]=t,me++})()}),K[xe]=Z}});var fin=function(t){Object.assign(e.ph,PP),e.save({data:K,custom:G,meta:MM,routes:RR})?(e.sfx("chime"),e.note("Restored "+me+" loci"+t)):(e.sfx("clear"),e.note(bad))};if(!Object.keys(PP).length){fin("");return}return e.photos("readwrite",function(t){Object.keys(PP).forEach(function(i){t.put(PP[i],i)})}).then(function(){fin("")},function(){PP={},fin(", but not their photos")})}).catch(function(){e.sfx("clear"),e.note("Not a Memory Building backup")})},cubeDown:function(u){e.drag="cube",e.moved=0,e.lx=u.clientX,e.ly=u.clientY;var x=u.pointerType!=="mouse"&&!rc&&!rt&&!mv&&u.target.closest(".locus"),w=x&&x.dataset.id;clearTimeout(e.hold),w&&Ze[w]&&(e.hold=setTimeout(function(){if(e.drag==="cube"&&e.moved<=8){e.moved=99;if(N&&e.dirty()){e.setState({err:unsaved});return}navigator.vibrate&&navigator.vibrate(20),e.sfx("pop"),e.setState({mv:{key:q,id:w},sel:null,doc:null,err:""})}},450))},cubeMove:function(u){if(e.drag==="cube"){var x=u.clientX-e.lx,w=u.clientY-e.ly;e.moved+=Math.abs(x)+Math.abs(w),e.lx=u.clientX,e.ly=u.clientY,e.state.yaw-=x*.3,e.state.pitch=Math.max(-85,Math.min(85,e.state.pitch+w*.3)),e.vals.look()}},look:function(){document.querySelectorAll(".wall").forEach(function(u,x){u.style.transform=cf(Qe[x])})},hands:hands.can&&{on:hands.on,msg:hands.msg,paged:!!e.state.page,pose:hands.say||hands.live(),said:hands.said.slice(0,90),hint:e.state.page?"Point and hold still to press. An open hand scrolls, a fist closes":"Show your hands. Settings, Gestures lists every sign",learn:function(){e.setState({page:"signs"})},choice:e.state.page==="signs"&&hands.choice(e),ref:hands.ref,dot:hands.dot,cur:hands.cur,go:function(){hands.on?hands.stop(e):hands.start(e)}},cubeUp:function(){clearTimeout(e.hold),e.drag==="cube"&&(e.drag=null,e.setState({yaw:e.state.yaw,pitch:e.state.pitch}))},cubeReset:function(){e.setState({yaw:0,pitch:0,at:[0,0,0,0]})},animClass:this.animClass||"",accent:"hsl("+A+", 92%, 74%)",progress:Math.round(ve/54*1e3)/10,onWheel:function(u){rc||N||(u.shiftKey||Math.abs(u.deltaX)>Math.abs(u.deltaY)?v("rx",(u.deltaX||u.deltaY)*.5):v("ry",-u.deltaY*.5))}}}render(){let e=this.vals=this.renderVals();if(e.hands){hands.sync(this);e.hands.sheet=hands.on?hands.sheet(this):null;e.hands.nine=hands.nine(this)}return E`<div class="app" onTouchMove=${e.noFling} onMouseDown=${e.keepFocus} onWheel=${e.onWheel} onPointerDown=${e.unlock} onKeyDown=${e.unlock}>
 ${e.settings?E`
 <div class="page" onWheel=${e.stopWheel}>
 <div style="display: flex; align-items: center; gap: 60px">
@@ -478,7 +1237,7 @@ ${n.items.map(r=>E`
 <section aria-label="Your data" style="flex-shrink: 0; width: 560px; display: flex; flex-direction: column; gap: 28px">
 <h2 class="display" style="margin: 0; font-size: 76px">Your data</h2>
 <button class="act" onClick=${e.onBackup}>Backup</button>
-<button class="act" onClick=${e.onRestorePick}>Restore</button>
+<button class="act" data-finger onClick=${e.onRestorePick}>Restore</button>
 ${e.backupDue?E`<span style="font-size: 50px; font-weight: 600; color: #FFE29A">Backup due</span>`:null}
 ${e.sync?e.sync.linked?E`
 <button class="act" disabled=${e.sync.busy} onClick=${e.sync.now}>${e.sync.busy?"Syncing…":"Sync now"}</button>
@@ -516,6 +1275,22 @@ ${[["Building",["h l","Domain left, right"],["j k","Level down, up"],["gg G","To
 `)}
 </div>
 </div>
+`:e.hands&&e.hands.choice?E`
+<div class="page" onWheel=${e.stopWheel}>
+<div style="display: flex; align-items: center; gap: 48px">
+<h1 class="display" style="margin: 0; font-size: 130px">Practise</h1>
+<span class="haze" role="status" style="flex: 1; font-size: 50px">${e.hands.choice.label}</span>
+<button class="act" disabled=${e.hands.choice.none} onClick=${e.hands.choice.clear}>Clear choice</button>
+<button class="act" onClick=${e.closePage}>Close</button>
+<button class="act act-primary" onClick=${e.hands.choice.start}>Start</button>
+</div>
+<div class="list" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-content: start; gap: 48px 60px">
+${e.hands.choice.groups.map(n=>E`
+<section aria-label=${n.name}><button class="route display" style="font-size: 70px" aria-pressed=${n.on?"true":"false"} onClick=${n.go}>${n.name}</button>${n.signs.map(r=>E`
+<button class="route" aria-pressed=${r.on?"true":"false"} onClick=${r.go}><span class="cut" style="flex: 1">${r.name}</span><span style="opacity: 0.75">${r.score}</span></button>`)}</section>
+`)}
+</div>
+</div>
 `:e.showTouch?E`
 <div class="page" onWheel=${e.stopWheel}>
 <div style="display: flex; align-items: center; justify-content: space-between">
@@ -523,7 +1298,7 @@ ${[["Building",["h l","Domain left, right"],["j k","Level down, up"],["gg G","To
 <button class="act act-primary" onClick=${e.closePage}>Done</button>
 </div>
 <div class="list" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 48px 80px">
-${[["Building",["Slide over the windows","Level and domain"],["Slide along the room numbers","Room"],["Swipe the middle left or right","Next or previous building"],["Swipe the middle down","Search"],["Swipe the middle up","Recall"]],["Room",["Drag","Look around"],["Double-tap","Face the front"],["Hold a locus","Pick it up, then tap its new spot"]],["In a locus",["Swipe left or right","Next or previous locus"],["Swipe down","Close"]],["Recall",["Swipe the answer right","Got it"],["Swipe the answer left","Missed"]],["Anywhere",["Phone's Back","Close what is open"]]].map(n=>E`
+${[["Building",["Slide over the windows","Level and domain"],["Slide along the room numbers","Room"],["Swipe the middle left or right","Next or previous building"],["Swipe the middle down","Search"],["Swipe the middle up","Recall"]],["Room",["Drag","Look around"],["Double-tap","Face the front"],["Hold a locus","Pick it up, then tap its new spot"]],["In a locus",["Swipe left or right","Next or previous locus"],["Swipe down","Close"]],["Recall",["Swipe the answer right","Got it"],["Swipe the answer left","Missed"]],["Anywhere",["Phone's Back","Close what is open"]],...e.gestures].map(n=>E`
 <section><h2 class="display" style="margin: 0 0 12px; font-size: 70px">${n[0]}</h2>${n.slice(1).map(r=>E`
 <div style="display: flex; align-items: baseline; gap: 28px; font-size: 48px; line-height: 1.45"><kbd style="width: 740px">${r[0]}</kbd><span>${r[1]}</span></div>`)}</section>
 `)}
@@ -607,6 +1382,12 @@ ${r.text?E`<span class="locus-cap" style=${r.pic?"background-color: "+r.edge:r.e
 </div>
 `)}
 </div>
+${e.hands?E`
+<button class="hand-btn" aria-label="Move with your hand" title="Move with your hand" aria-pressed=${e.hands.on?"true":"false"} onClick=${e.hands.go}>
+<svg width="96" height="96" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" style="display: block; margin: auto"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11V4a1.5 1.5 0 0 1 3 0v7V5.5a1.5 1.5 0 0 1 3 0V12V8.5a1.5 1.5 0 0 1 3 0V15a7 7 0 0 1-7 7c-3 0-4.5-1.5-6-4l-3-5a1.5 1.5 0 0 1 2.6-1.5L8 14"></path></svg>
+</button>
+${e.hands.on&&!e.hands.msg?E`<button class="act hand-learn" onClick=${e.hands.learn}>Practise</button>`:null}
+`:null}
 </div>
 
 <main onPointerDown=${e.swipeDown} onPointerMove=${e.swipeMove} onPointerUp=${e.swipeUp} onPointerCancel=${e.swipeUp} style="touch-action: none; position: absolute; left: 1340px; top: 64px; width: ${e.editing||e.recall?1780:640}px; height: 1132px; display: flex; flex-direction: column; gap: 32px">
@@ -725,7 +1506,7 @@ ${e.recall&&!e.recall.done?E`<button class="tool" onClick=${e.recall.stop}>Stop<
 ${e.editing?E`
 <button class="tool" onClick=${e.onClear}>Clear</button>
 ${e.canMove?E`<button class="tool" onClick=${e.onMove}>Move</button>`:null}
-<button class="tool" onClick=${e.onPhoto}>${e.photo?"Change photo":"Photo"}</button>
+<button class="tool" data-finger onClick=${e.onPhoto}>${e.photo?"Change photo":"Photo"}</button>
 ${e.photo?E`<button class="tool" onClick=${e.dropPhoto}>Remove photo</button>`:null}
 <input type="file" accept="image/*" hidden ref=${e.photoRef} onChange=${e.onPhotoFile} />
 <button class="tool" onClick=${e.onClose} style="margin-left: auto">Close</button>
@@ -743,6 +1524,19 @@ ${e.sync&&e.sync.linked&&(!e.sync.ready||e.sync.err)?E`<button class="tool" onCl
 </button>
 </div>
 `}
+${e.hands&&e.hands.sheet?E`<button class="hand-sheet" aria-label="Back to the room" onClick=${e.hands.sheet.leave} style=${e.hands.sheet.dark?"background-color: #000000":""}>
+${e.hands.sheet.map?E`<span class="hand-map"><span class="hand-grid">${e.hands.sheet.map.cells.map(n=>E`<span class="display" style=${n.style}>${n.n}</span>`)}</span><span class="hand-lines"><b class="display">${e.hands.sheet.map.wall}</b>${e.hands.sheet.map.lines.map(n=>E`<span>${n}</span>`)}<span class="said">${e.hands.sheet.map.said}</span></span></span>`:null}
+${e.hands.sheet.title?E`<span class="display hand-title">${e.hands.sheet.title}</span>`:null}
+${e.hands.sheet.walk?E`<span class="hand-walk" style=${e.hands.sheet.walk.style}>${e.hands.sheet.walk.cells.map(n=>E`<span class="display" style=${n.style}>${n.n}</span>`)}</span>`:null}
+${e.hands.sheet.pics?E`<span class="hand-pics">${e.hands.sheet.pics.map(n=>E`<svg width=${e.hands.sheet.pics.length>2?560:640} height="700" viewBox="0 0 200 220" aria-hidden="true"><g transform=${n.turn}>${n.rects.map(r=>E`<rect x=${r[0]} y=${r[1]} width=${r[2]} height=${r[3]} transform=${r[4]} fill=${r[5]}></rect>`)}</g></svg>`)}${e.hands.sheet.big!==""?E`<span class="display" style="font-size: 600px">${e.hands.sheet.big}</span>`:null}${e.hands.sheet.arrow?E`<svg width="420" height="420" viewBox="0 0 200 200" aria-hidden="true">${e.hands.sheet.arrow==="in"||e.hands.sheet.arrow==="out"?E`<rect x="20" y="20" width="160" height="160" fill=${e.hands.sheet.arrow==="in"?"#FFE29A":"#3A4580"}></rect><rect x="70" y="70" width="60" height="60" fill=${e.hands.sheet.arrow==="in"?"#3A4580":"#FFE29A"}></rect>`:E`<path transform=${e.hands.sheet.arrow} d="M10 80H110V40L190 100L110 160V120H10Z" fill="#FFE29A"></path>`}</svg>`:null}</span>`:null}
+${e.hands.sheet.sub?E`<span class="hand-how">${e.hands.sheet.sub}</span>`:null}
+${e.hands.sheet.foot?E`<span class="haze hand-foot">${e.hands.sheet.foot}</span>`:null}
+</button>`:null}
+${e.hands&&(e.hands.on||e.hands.msg)?E`<div class="hand-view ${e.hands.paged?"paged":e.hands.sheet?e.hands.sheet.camera?"beside":"unseen":e.hands.nine&&!e.editing?"beside":""}">
+${e.hands.on?E`<div class="hand-pic" ref=${e.hands.dot}><video ref=${e.hands.ref} autoplay muted playsinline aria-hidden="true"></video>${e.editing?E`<span class="hand-still"></span>`:null}${e.hands.nine?E`<span class="hand-nine" aria-hidden="true" style="display:none">${e.hands.nine.map(n=>E`<span class="display" style=${n.style}>${n.n}</span>`)}</span>`:null}<canvas width="640" height="480" aria-hidden="true"></canvas></div>`:null}
+<div role="status" class="hand-say">${e.hands.msg||e.hands.pose||(e.hands.said?"":e.hands.hint)}${e.hands.said&&!e.hands.msg?E`<div class="cut" style="color: #FFE29A">${e.hands.said}</div>`:null}</div>
+</div>
+${e.hands.on?E`<div class="hand-cur" aria-hidden="true" ref=${e.hands.cur} style="display:none"><i></i></div>`:null}`:null}
 </div>`}};Oe(E`<${Be} />`,document.getElementById("stage"));})();
 
 </script>

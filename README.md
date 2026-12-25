@@ -21,6 +21,7 @@ A locus is named by its wall and number. The walls are **F**ront, **B**ack, **L*
 ## Using it
 
 - **Look around:** drag the cube. Double-tap it to face the front again.
+- **Use only your hands:** tap the hand on the cube. See [Hand signs](#hand-signs).
 - **Change level and domain:** tap a window of the building, or slide your finger over it. Floors are levels, columns are domains. Slide along the numbers to change only one of them.
 - **Change room:** tap a number under the cube. Yellow numbers hold loci.
 - **Change building:** tap the building next door.
@@ -56,6 +57,46 @@ On a phone, **Settings → Gestures** shows this list.
 - **In a locus,** swipe left or right for the next or previous one, and down from the top to close. Sliding up or down on the text scrolls it.
 - **In Recall,** swipe the answer right for "Got it" and left for "Missed".
 - **The phone's Back** closes what is open instead of leaving the app (Chrome and Brave).
+
+## Hand signs
+
+Tap the hand on the cube and allow the camera. Every function then has its own sign, and a voice answers, so you don't need to look at the screen. The first time downloads about 12 MB; after that it works offline. The camera picture never leaves your device.
+
+**One hand: the shape says what, the movement says which way.** Make the shape, move it, bring it back. Keep it out to repeat.
+
+| Shape | Movement |
+|---|---|
+| One finger | Next spot: left, right, up, down. A grid of the nine spots appears around your finger in the camera picture; the square your finger is in is the spot |
+| Two fingers | Next room: left, right |
+| Three fingers | Next domain: left, right |
+| Four fingers, thumb folded | Level: up, down. Building: left, right |
+| Open hand | Turn or look: left, right, up, down. Push forward to step closer, pull back to step away |
+| Pinch | See this spot, or put down what you carry |
+| Fist | Close |
+| Thumb up, thumb down | Got it (or save), missed |
+| Thumb and first finger | Where am I |
+
+**Two hands: the left says what, the right says the number.** One finger is a spot, two a room, three a domain, four a level, an open hand a building. On the right hand the thumb is 5 and each finger is 1, so a fist is 0, thumb and two fingers are 7, an open hand is 9.
+
+**The easiest way to another room is to walk there, with one hand:**
+
+1. Pull your open hand back until you are outside, in front of the building.
+2. Point at a window. The voice says which one it is.
+3. Pinch to go in, then point at one of the ten doors and pinch again.
+
+A fist goes back. Outside, an open hand moved left or right goes to the next building.
+
+**Travel, the first jutsu:** level, domain and room by number, one after another. Each sign answers, and the last one says the whole address. Any other sign in between breaks the chain. In practice it has its own picture: the floor lights up, then the window, then the room.
+
+**Two hands, other signs:** both pinch picks up a spot, both fists clear it (twice), both thumbs up or down turn the sound on or off, both with thumb and first finger change the view: room, map, dark. Left fist with one finger starts Recall, two Search, three Quick fill, four Settings, open hand Practise.
+
+**Your fingers are drawn on the camera picture.** Yellow is out, blue is folded, so you can see why a sign was misread.
+
+**Practise** teaches the signs, a few at a time, in three stages: *concrete* (your hand beside a drawn one), *pictorial* (a drawing of what the sign does), *abstract* (a dark screen and only the name, spoken). Three right answers move a sign one stage up, a wrong one takes a point away.
+
+Tap **Practise** to choose what to practise: whole groups or single signs. With nothing chosen you get all of them, a few at a time. The choice is remembered, and the Practise sign starts with it.
+
+Typing needs the keyboard, and Photo and Restore need a real tap. On a page such as Search, one finger points: hold still to press.
 
 ## Keyboard shortcuts
 
@@ -103,7 +144,7 @@ cd memory-building-app
 python3 -m http.server 8000
 ```
 
-Then open <http://localhost:8000>. To run the checks: `python3 tests/check.py` (needs Playwright).
+Then open <http://localhost:8000>. To run the checks: `python3 tests/check.py` and `python3 tests/hands.py` (they need Playwright).
 
 The whole app is in `index.html`, built on [Preact](https://preactjs.com) and [htm](https://github.com/developit/htm). `sw.js` makes it work offline. [CLAUDE.md](CLAUDE.md) covers the code structure, storage format and phone rendering rules.
 
