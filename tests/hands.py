@@ -132,7 +132,7 @@ def walk(p):
     eq((s("four+three"), s("three+side"), s("L")[:8], s("two+two")), ("Level 3, Functional Node", "Domain 5, Family / Friends", "Tactical", "Room 2, 0 filled"), "a number for where you are is no error, another sign breaks the chain")
     s("four+open"); s("two+side")
     eq([s("open+eight"), s("index+fist")], ["Buildings are 1 to 7", "Spots are 1 to 9"], "numbers that don't exist")
-    eq(s("L"), "Tactical. Level 9, Universal Node. Domain 5, Family / Friends. Room 5, 0 filled. Front wall. 6, empty", "where am I")
+    eq(s("L"), "Tactical. Level 9, Universal Node. Domain 5, Family / Friends. Room 5, 0 filled. Bread, lily. Front wall. 6, empty", "where am I")
     a.end()
 
 

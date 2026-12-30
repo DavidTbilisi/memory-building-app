@@ -177,6 +177,24 @@ with sync_playwright() as p:
     press("Control+f", "Meta+k"); eq(P()[0], 3, "browser shortcuts are left alone")
     g.evaluate("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'კ',code:'KeyK',bubbles:true}))"); eq(P()[0], 4, "Georgian layout")
 
+    # index: building, level, domain and room are the four digits, two charts turn them into words
+    load(v1={K: {"F1": "one"}, "1-3-4-2": {"F1": "owl", "F2": "moon rain"}}, place=place)
+    chip = lambda: g.locator(".index").get_attribute("aria-label")
+    eq(chip(), "Index 0390: Moonlight, base", "a room has a number and two words")
+    g.locator(".index").tap(); eq(g.locator('.peg[aria-label*="has loci"]').all_inner_texts(), ["Moonlight", "Moan"], "chart of buildings and levels")
+    tap("Building 1, level 3: Moan", False); eq((g.locator("h1").inner_text(), g.locator('.peg[aria-label*="has loci"]').all_inner_texts()), ("Moan", ["rain"]), "then domains and rooms")
+    tap("Domain 4, room 2: rain", False); eq((P(), chip()), ([3, 4, 2, 1], "Index 1342: Moan, rain"), "two words lead to a room")
+    def find(q):
+        load(v1={"1-3-4-2": {"F1": "owl", "F2": "moon rain"}}, place=place)
+        tap("Search"); g.get_by_label("Search loci").fill(q); g.wait_for_timeout(60)
+        return g.locator(".page [role=status]").inner_text(), g.locator(".hit").count()
+    for q, want in (("0578", [5, 7, 8, 0]), ("Moan, rain", [3, 4, 2, 1]), ("cafe lightning", [5, 7, 8, 0]), ("saw", [0, 0, 0, 0])):
+        eq(find(q), ("1 room", 1), "search " + q); g.locator(".hit").tap(); eq(P(), want, "goes to the room")
+    eq(find("6000"), ("No match", 0), "no building 6 yet"); eq(find("moon rain"), ("1 found", 1), "other words still find loci")
+    load(custom={"b": ["Zoo"], "d": ["Ten"]}, place={"lv": 3, "dm": 1, "rm": 1, "bd": 6}); eq(chip(), "Index 6311: Monkey, dad", "an added building gets the next row")
+    press("x"); eq(g.locator(".page h1").inner_text(), "Index", "x opens the index"); press("Escape")
+    load(custom={"b": [], "d": ["Ten"]}, place={"lv": 3, "dm": 10, "rm": 1, "bd": 0}); eq(g.locator(".index").count(), 0, "no index past ten domains")
+
     # gestures: real touch events, in CSS px
     cdp = g.context.new_cdp_session(g)
 

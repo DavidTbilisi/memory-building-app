@@ -18,6 +18,16 @@ A memory palace for your phone. Put what you want to remember on the walls of 3D
 
 A locus is named by its wall and number. The walls are **F**ront, **B**ack, **L**eft, **R**ight, **U**p and **D**own, so `F6` is the sixth spot on the front wall.
 
+## The index: every room has a number and a picture
+
+Building, level, domain and room make a 4-digit number, and two charts turn it into two words. Room `1342` is building 1 (Strategic), level 3, domain 4, room 2: **Moan** and **rain**. Picture them together, and the number tells you the room and the room tells you the number.
+
+- **First word:** building and level. Each building has a sense or a family: Core is Vision, Strategic Sound, Tactical Smell, Reflective Taste, Meta Touch, Buffer Sensation. The next four you add are Animals, Birds, Rainbow and Solar-system.
+- **Second word:** domain and room, by the sounds of the Major system: `42` is r and n, *rain*.
+- Core on level 0 has only the second word: `0042` is just *rain*.
+
+Tap the number beside the cube to open the charts. Choose the first word, then the second, and you are in the room. Yellow words hold loci. **Search** also takes `1342` or `moan rain`. The charts cover ten buildings and ten domains; rooms past those have no number.
+
 ## Using it
 
 - **Look around:** drag the cube. Double-tap it to face the front again.
@@ -74,7 +84,7 @@ Tap the hand on the cube and allow the camera. Every function then has its own s
 | Pinch | See this spot, or put down what you carry |
 | Fist | Close |
 | Thumb up, thumb down | Got it (or save), missed |
-| Thumb and first finger | Where am I |
+| Thumb and first finger | Where am I, with the two words of the room |
 
 **Two hands: the left says what, the right says the number.** One finger is a spot, two a room, three a domain, four a level, an open hand a building. On the right hand the thumb is 5 and each finger is 1, so a fist is 0, thumb and two fingers are 7, an open hand is 9.
 
@@ -105,7 +115,7 @@ With a keyboard, the app works like Vim. Press `?` for the full list.
 - `h` `j` `k` `l` walk through domains and levels, `b` `w` change building, `0` to `9` change room.
 - `g72` goes straight to level 7, domain 2.
 - `F6` opens locus F6, `i` writes the title, `t` the text, `Esc` stops typing, `Enter` saves. `o` writes in the next empty locus.
-- `/` searches and `r` opens Recall.
+- `/` searches, `x` opens the index and `r` opens Recall.
 
 They work on a Georgian keyboard layout too.
 
