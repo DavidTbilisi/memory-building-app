@@ -188,7 +188,7 @@ with sync_playwright() as p:
         load(v1={"1-3-4-2": {"F1": "owl", "F2": "moon rain"}}, place=place)
         tap("Search"); g.get_by_label("Search loci").fill(q); g.wait_for_timeout(60)
         return g.locator(".page [role=status]").inner_text(), g.locator(".hit").count()
-    for q, want in (("0578", [5, 7, 8, 0]), ("Moan, rain", [3, 4, 2, 1]), ("cafe lightning", [5, 7, 8, 0]), ("saw", [0, 0, 0, 0])):
+    for q, want in (("0578", [5, 7, 8, 0]), ("Moan, rain", [3, 4, 2, 1]), ("cafe lightning", [5, 7, 8, 0]), ("saw", [0, 0, 0, 0]), ("fog", [0, 8, 7, 0])):
         eq(find(q), ("1 room", 1), "search " + q); g.locator(".hit").tap(); eq(P(), want, "goes to the room")
     eq(find("6000"), ("No match", 0), "no building 6 yet"); eq(find("moon rain"), ("1 found", 1), "other words still find loci")
     load(custom={"b": ["Zoo"], "d": ["Ten"]}, place={"lv": 3, "dm": 1, "rm": 1, "bd": 6}); eq(chip(), "Index 6311: Monkey, dad", "an added building gets the next row")
