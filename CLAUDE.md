@@ -57,6 +57,7 @@ There is no unminified source in the repo. App logic is in the last, very long `
 The palace hierarchy is **Building (6+) → Level (10) → Domain (10+) → Room (10) → Locus (54)**:
 
 - Buildings: Core, Strategic, Tactical, Reflective, Meta, Buffer (array `o` in `renderVals`).
+- Levels, domains and rooms are numbered from 0 everywhere: stored, shown, spoken and typed. The user's Neural OS wiki counts levels and domains from 1; the user chose 0-9 here. `pao` in `renderVals` turns the three digits (level, domain, room) into a person, action and object; `e.scene` is `null` for added domains, which have no single digit.
 - Levels 0-9: "Heard Node" through "Universal Node" (array `s`).
 - Domains 0-9: life areas like Career, Wealth, Health (array `a`). Each domain's hue is `index * 36`, plus 13 per extra ten.
 - Users can add buildings and domains. They are appended to `o` and `a` in `renderVals`, and loci keys store the index, so never reorder or remove entries without rewriting the keys (`remove` in `addCols` does this, and refuses while loci exist). Use `o.length` / `a.length`, not 6 / 10.

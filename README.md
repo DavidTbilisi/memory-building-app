@@ -33,6 +33,7 @@ Tap the number beside the cube to open the charts. Choose the first word, then t
 - **Look around:** drag the cube. Double-tap it to face the front again.
 - **Use only your hands:** tap the hand on the cube. See [Hand signs](#hand-signs).
 - **Change level and domain:** tap a window of the building, or slide your finger over it. Floors are levels, columns are domains. Slide along the numbers to change only one of them.
+- **Remember an address as a scene:** the last three digits of the number are also a person (level), an action (domain) and an object (room). `1342` ends in `342`: Moses ripping a net. The scene is the same in every building. Your own added domains have no scene.
 - **Change room:** tap a number under the cube. Yellow numbers hold loci.
 - **Change building:** tap the building next door.
 - **See where your memories are:** a bright window has loci in the room number you are in. A dim one has them in another room. Blue means something there is due for review.
@@ -113,7 +114,7 @@ Typing needs the keyboard, and Photo and Restore need a real tap. On a page such
 With a keyboard, the app works like Vim. Press `?` for the full list.
 
 - `h` `j` `k` `l` walk through domains and levels, `b` `w` change building, `0` to `9` change room.
-- `g72` goes straight to level 7, domain 2.
+- `g724` goes straight to level 7, domain 2, room 4. `g72` keeps the room you are in.
 - `F6` opens locus F6, `i` writes the title, `t` the text, `Esc` stops typing, `Enter` saves. `o` writes in the next empty locus.
 - `/` searches, `x` opens the index and `r` opens Recall.
 
