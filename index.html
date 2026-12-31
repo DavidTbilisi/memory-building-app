@@ -1411,11 +1411,11 @@ ${e.hands.on&&!e.hands.msg?E`<button class="act hand-learn" onClick=${e.hands.le
 `:null}
 </div>
 
-<main onPointerDown=${e.swipeDown} onPointerMove=${e.swipeMove} onPointerUp=${e.swipeUp} onPointerCancel=${e.swipeUp} style="touch-action: none; position: absolute; left: 1340px; top: 64px; width: ${e.editing||e.recall?1780:640}px; height: 1132px; display: flex; flex-direction: column; gap: 32px">
+<main onPointerDown=${e.swipeDown} onPointerMove=${e.swipeMove} onPointerUp=${e.swipeUp} onPointerCancel=${e.swipeUp} style="touch-action: none; position: absolute; left: 1340px; top: 64px; width: ${e.editing||e.recall?1780:640}px; height: 1132px; display: flex; flex-direction: column; gap: ${e.idle?24:32}px">
 ${e.recall&&e.recall.done?E`<h1 class="display" aria-live="polite" style="margin: 0; font-size: 150px; line-height: 0.98">${e.recall.score}</h1>`:e.editing?null:E`
-<h1 class="display" aria-live="polite" style="margin: 0; font-size: 120px; line-height: 0.98"><span class="haze">${e.levelIdx}</span> ${e.levelName}</h1>
+<h1 class="display" aria-live="polite" style="margin: 0; font-size: 100px; line-height: 0.98"><span class="haze">${e.levelIdx}</span> ${e.levelName}</h1>
 <div aria-live="polite" style="font-size: 60px; font-weight: 600; line-height: 1.15; color: ${e.accent}">${e.domainIdx} ${e.domainName}</div>
-${e.scene?E`<div class="scene" style="font-size: 42px; font-weight: 600; line-height: 1.15; color: #FFE29A">${e.scene}</div>`:null}
+${e.scene?E`<div class="scene" style="font-size: 56px; font-weight: 600; line-height: 1.12; color: #FFE29A">${e.scene}</div>`:null}
 `}
 ${e.recall&&!e.recall.done?E`
 <div class="haze" style="font-size: 50px">${e.recall.place}</div>
